@@ -1,5 +1,5 @@
 // Zero-dependency AES-256-GCM + scrypt encrypted vault helper (plugin-forge-vault-v1).
-// Used by setup-github-deploy.mjs to decrypt ryanhelms/plugin-deploy-vault strictly in memory.
+// Used by setup-github-deploy.mjs to decrypt Helms-AI/plugin-deploy-vault strictly in memory.
 
 import crypto from 'node:crypto';
 
@@ -117,7 +117,7 @@ export function decryptVault(envelope, key) {
     throw new Error(`Invalid vault envelope: ${check.errors.join('; ')}`);
   }
   if (!check.initialized) {
-    throw new Error('Vault is not initialized yet. Run `npm run vault:init` in ryanhelms/plugin-deploy-vault.');
+    throw new Error('Vault is not initialized yet. Run `npm run vault:init` in Helms-AI/plugin-deploy-vault.');
   }
 
   const salt = Buffer.from(envelope.salt, 'base64');

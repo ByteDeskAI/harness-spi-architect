@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 — 2026-12-12
+
+- Build Studio and the site with the Helms AI design packages and use the transferred deployment vault.
+
 ## 0.3.1 — 2026-12-12
 
 - Distinguish inline TypeScript type imports from runtime loads and trace known asset imports without recording query strings.

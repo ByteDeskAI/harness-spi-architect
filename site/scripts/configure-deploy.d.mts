@@ -17,6 +17,13 @@ export interface ConfigureDeployOptions {
   canWrite?: (absolutePath: string) => boolean;
 }
 
+export interface OrgDependencyConfig {
+  scope: '@helms-ai';
+  registry: 'https://npm.pkg.github.com';
+  dirs: string[];
+  commitMode: 'direct' | 'pr';
+}
+
 export interface ConfigureDeployResult {
   ok: boolean;
   dryRun: boolean;
@@ -29,6 +36,7 @@ export interface ConfigureDeployResult {
     repository: string;
     marketplace: string;
     cloudflare: { workerName: string; customDomain: string; compatibilityDate: string };
+    orgDeps: OrgDependencyConfig;
     vault: { repository: string; file: string; workflow: string };
     requiredSecrets: string[];
     requiredDependabotSecrets: string[];

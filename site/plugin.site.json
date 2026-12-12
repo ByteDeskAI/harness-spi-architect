@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -170,6 +170,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.3.2",
+      "date": "2026-12-12",
+      "summary": "Build Studio and the site with the Helms AI design packages and use the transferred deployment vault."
+    },
     {
       "version": "0.3.1",
       "date": "2026-12-12",

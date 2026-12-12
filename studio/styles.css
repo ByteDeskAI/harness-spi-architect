@@ -1,6 +1,6 @@
-@import '@ryanhelms/tokens/helms/index.css';
-@import '@ryanhelms/ui/css/base/reset.css';
-@import '@ryanhelms/ui/css/base/reduced-motion.css';
+@import '@helms-ai/tokens/helms/index.css';
+@import '@helms-ai/ui/css/base/reset.css';
+@import '@helms-ai/ui/css/base/reduced-motion.css';
 
 html,body { overflow-x:clip }
 body { font-size:var(--font-size-ui); overflow-wrap:anywhere }

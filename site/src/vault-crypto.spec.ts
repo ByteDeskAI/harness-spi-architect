@@ -19,6 +19,8 @@ describe('Encrypted plugin-deploy-vault crypto helper', () => {
     );
 
     expect(validateVaultEnvelope(envelope).ok).toBe(true);
+    // Existing v1 envelopes keep this authenticated label when the repository moves.
+    expect(envelope.aad).toBe('ryanhelms/plugin-deploy-vault:v1');
     expect(JSON.stringify(envelope)).not.toContain('cf_secret');
     expect(JSON.stringify(envelope)).not.toContain('ghp_pkg');
 

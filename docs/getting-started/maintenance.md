@@ -6,13 +6,13 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-12T20:26:00Z"
+stale_after: "2027-06-12T20:26:00Z"
 ---
 
 ## Local checks
 
-Use Node.js 24 to match CI. Install developer dependencies at the root and inside `site/`. The latter requires read access to the scoped design system and documentation packages. Use an authorized package manager configuration. Never put a token in a committed file.
+Use Node.js 24 to match CI. Install developer dependencies at the root and inside `site/`. The site and Studio share `@helms-ai/tokens` and `@helms-ai/ui`. The site also needs `@helms-ai/docs`. Install these from GitHub Packages with read access. Use an authorized package manager configuration. Never put a token in a committed file.
 
 ```sh
 npm ci

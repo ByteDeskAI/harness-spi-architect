@@ -2,7 +2,7 @@
 // Validates local deployment configuration across deploy.config.json, wrangler.jsonc,
 // plugin.site.json, package.json, .npmrc, parent .claude-plugin/plugin.json (if present),
 // local GitHub Actions workflows, .github/dependabot.yml, rulebook sync, and (optionally)
-// GitHub Actions secrets, Dependabot secrets, and @ryanhelms/* GitHub Packages visibility.
+// GitHub Actions secrets, Dependabot secrets, and @helms-ai/* GitHub Packages visibility.
 //
 // Exits 0 cleanly when valid; exits 1 with exact diagnostics and remediation commands when
 // anything is still templated, missing, or out of sync.
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const PLACEHOLDER_RE = /__[A-Z0-9_]+__|<plugin-name>|<worker>/;
 const DEPENDABOT_SECRET_RE = /\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g;
 const DEFAULT_VAULT = {
-  repository: 'ryanhelms/plugin-deploy-vault',
+  repository: 'Helms-AI/plugin-deploy-vault',
   file: 'vault/deploy-secrets.enc.json',
   workflow: 'provision-repo.yml',
 };
@@ -105,7 +105,7 @@ function checkPrivateOrgPackages(owner, orgDepNames) {
   try {
     const out = execFileSync(
       'gh',
-      ['api', `users/${owner}/packages?package_type=npm`, '--jq', '.[] | [.name, .visibility] | @tsv'],
+      ['api', `orgs/${owner}/packages?package_type=npm`, '--paginate', '--jq', '.[] | [.name, .visibility] | @tsv'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
     const visibilityByName = new Map();
@@ -282,18 +282,18 @@ export function validateDeployConfig({
     checks.push({ check: 'plugin-site-json', ok: true, name: siteCfg.name, version: siteCfg.version });
   }
 
-  // Validate package.json & @ryanhelms packages
+  // Validate package.json & @helms-ai packages
   const pkgPath = path.join(absSite, 'package.json');
   const pkg = readJson(pkgPath);
-  const orgScope = deployCfg.orgDeps?.scope || '@ryanhelms';
+  const orgScope = deployCfg.orgDeps?.scope || '@helms-ai';
   let orgDepNames = [];
   if (!pkg || pkg.__parseError) {
     errors.push(`Missing or invalid ${path.relative(repoRoot, pkgPath)}`);
   } else {
     const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-    if (!deps['@ryanhelms/tokens']) errors.push('package.json must depend on @ryanhelms/tokens');
-    if (!deps['@ryanhelms/ui']) errors.push('package.json must depend on @ryanhelms/ui');
-    if (!deps['@ryanhelms/docs']) errors.push('package.json must depend on @ryanhelms/docs');
+    if (!deps['@helms-ai/tokens']) errors.push('package.json must depend on @helms-ai/tokens');
+    if (!deps['@helms-ai/ui']) errors.push('package.json must depend on @helms-ai/ui');
+    if (!deps['@helms-ai/docs']) errors.push('package.json must depend on @helms-ai/docs');
     orgDepNames = Object.keys(deps).filter((n) => n.startsWith(`${orgScope}/`)).sort();
     if (!allowTemplate && siteCfg?.version && pkg.version !== siteCfg.version) {
       errors.push(`site package.json version ("${pkg.version}") disagrees with plugin.site.json ("${siteCfg.version}")`);
@@ -304,11 +304,11 @@ export function validateDeployConfig({
   // Validate .npmrc
   const npmrcPath = path.join(absSite, '.npmrc');
   if (!fs.existsSync(npmrcPath)) {
-    errors.push('Missing .npmrc configuring @ryanhelms:registry=https://npm.pkg.github.com');
+    errors.push('Missing .npmrc configuring @helms-ai:registry=https://npm.pkg.github.com');
   } else {
     const npmrc = fs.readFileSync(npmrcPath, 'utf8');
-    if (!npmrc.includes('@ryanhelms:registry=https://npm.pkg.github.com')) {
-      errors.push('.npmrc must declare @ryanhelms:registry=https://npm.pkg.github.com');
+    if (!npmrc.includes('@helms-ai:registry=https://npm.pkg.github.com')) {
+      errors.push('.npmrc must declare @helms-ai:registry=https://npm.pkg.github.com');
     }
     checks.push({ check: 'npmrc', ok: true });
   }
@@ -365,7 +365,7 @@ export function validateDeployConfig({
   }
 
   if (!fs.existsSync(syncDepsWfPath)) {
-    warnings.push('Missing local .github/workflows/sync-ryanhelms-deps.yml for automatic @ryanhelms/* package updates');
+    warnings.push('Missing local .github/workflows/sync-ryanhelms-deps.yml for automatic @helms-ai/* package updates');
   } else {
     const wf = fs.readFileSync(syncDepsWfPath, 'utf8');
     if (wf.includes('ryanhelms/marketplace/.github/workflows/sync-ryanhelms-deps.yml')) {
@@ -412,7 +412,7 @@ export function validateDeployConfig({
     }
   }
 
-  // Optional GitHub Actions secrets, Dependabot secrets, and @ryanhelms/* package visibility checks
+  // Optional GitHub Actions secrets, Dependabot secrets, and @helms-ai/* package visibility checks
   let missingActionsSecrets = [];
   let missingDependabotSecrets = [];
   let privateOrgPackages = [];
@@ -424,7 +424,7 @@ export function validateDeployConfig({
     const configuredActionsRequired = Array.isArray(deployCfg.requiredSecrets)
       ? deployCfg.requiredSecrets
       : ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
-    // Only require PACKAGES_READ_TOKEN in Actions if private @ryanhelms/* packages are detected
+    // Only require PACKAGES_READ_TOKEN in Actions if private @helms-ai/* packages are detected
     // (or package visibility could not be verified)
     const effectiveActionsRequired = configuredActionsRequired.filter(
       (s) => s !== 'PACKAGES_READ_TOKEN' || !pkgCheck.checked || privateOrgPackages.length > 0,
@@ -537,12 +537,12 @@ export async function validateDeployConfigAsync(options = {}) {
   }
 
   const checkCandidates = [
-    path.join(result.siteDir, 'node_modules', '@ryanhelms', 'docs', 'node', 'check.mjs'),
-    path.join(result.repoRoot, 'node_modules', '@ryanhelms', 'docs', 'node', 'check.mjs'),
+    path.join(result.siteDir, 'node_modules', '@helms-ai', 'docs', 'node', 'check.mjs'),
+    path.join(result.repoRoot, 'node_modules', '@helms-ai', 'docs', 'node', 'check.mjs'),
   ];
   const checkModPath = checkCandidates.find((p) => fs.existsSync(p));
   if (!checkModPath) {
-    result.warnings.push('Skipped OKF docs check (@ryanhelms/docs not installed yet; run npm ci before validate:deploy).');
+    result.warnings.push('Skipped OKF docs check (@helms-ai/docs not installed yet; run npm ci before validate:deploy).');
     return result;
   }
 
