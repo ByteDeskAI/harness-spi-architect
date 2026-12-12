@@ -1,0 +1,425 @@
+// Frozen revision used by existing lockfiles. Extend this specification in contracts.mts.
+import type { ContractSpecification, TckSuite } from '../../lib/types.mts';
+
+export const messagingV110 = {
+  id: 'agent-messaging@1',
+  name: 'Agent Messaging Transport',
+  version: '1.1.0',
+  spiVersion: '0.2',
+  cardinality: 'singleton',
+  failMode: 'fail-open',
+  allowWorkspaceStatic: false,
+  summary:
+    'Decoupled inter-agent messaging interface bridging local IPC daemons (e.g., agent-bus / NATS), webhooks, or custom queues without coupling orchestrators to a specific bus.',
+  tags: ['messaging', 'ipc', 'unix-socket', 'agent-bus', 'nats', 'swarm', 'events', 'rooms', 'peers', 'ack', 'webhook'],
+  synonyms: ['send agent message', 'inter-agent communication', 'inbox', 'room bus', 'rooms', 'peers', 'ack', 'webhook verify'],
+  supportedTransports: ['ipc', 'exec', 'hybrid', 'injected'],
+  features: {
+    required: ['status', 'send'],
+    optional: ['inbox', 'watch-events', 'rooms', 'peers', 'ack', 'webhook-verify'],
+  },
+  models: {
+    AgentMessage: {
+      kind: 'struct',
+      type: 'object',
+      additionalProperties: true,
+      properties: {
+        id: { type: 'string' },
+        from: { type: 'string' },
+        to: { type: 'string' },
+        room: { type: ['string', 'null'] },
+        body: { type: 'string' },
+        correlationId: { type: ['string', 'null'] },
+        timestamp: { type: 'string' },
+      },
+    },
+    AgentMessagingRoom: {
+      kind: 'struct',
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: ['string', 'null'] },
+        topic: { type: ['string', 'null'] },
+        memberCount: { type: ['integer', 'null'] },
+        members: { type: 'array', items: { type: 'string' } },
+        createdAt: { type: ['string', 'null'] },
+      },
+    },
+    AgentMessagingPeerStatus: {
+      kind: 'closed-enum',
+      type: 'string',
+      enum: ['online', 'idle', 'offline', 'unknown'],
+    },
+    AgentMessagingPeer: {
+      kind: 'struct',
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: ['string', 'null'] },
+        harness: { type: ['string', 'null'] },
+        status: { $ref: '#/models/AgentMessagingPeerStatus' },
+        rooms: { type: 'array', items: { type: 'string' } },
+        lastSeenAt: { type: ['string', 'null'] },
+      },
+    },
+  },
+  errors: [
+    { code: 'INVALID_PARAMS', summary: 'Invalid recipient, messageId, or webhook signature payload.', retryable: false },
+    { code: 'UNAVAILABLE', summary: 'Messaging bus daemon or IPC socket is unreachable.', retryable: true },
+    { code: 'PERMISSION_DENIED', summary: 'Caller is not authorized to access the target room or verify secret.', retryable: false },
+    { code: 'TIMEOUT', summary: 'Messaging bus round-trip timed out.', retryable: true },
+  ],
+  operations: {
+    status: {
+      required: true,
+      summary: 'Check messaging transport connectivity and active identity.',
+      errors: ['UNAVAILABLE'],
+      inputSchema: { type: 'object', properties: {} },
+      outputSchema: {
+        type: 'object',
+        required: ['connected'],
+        properties: { connected: { type: 'boolean' }, identity: { type: ['string', 'null'] }, transport: { type: 'string' } },
+      },
+    },
+    send: {
+      required: true,
+      summary: 'Deliver a structured message to a recipient agent or room.',
+      errors: ['INVALID_PARAMS', 'UNAVAILABLE', 'TIMEOUT'],
+      inputSchema: {
+        type: 'object',
+        required: ['to', 'body'],
+        properties: {
+          to: { type: 'string' },
+          room: { type: ['string', 'null'] },
+          body: { type: 'string' },
+          correlationId: { type: ['string', 'null'] },
+        },
+      },
+      outputSchema: {
+        type: 'object',
+        required: ['delivered'],
+        properties: { delivered: { type: 'boolean' }, messageId: { type: ['string', 'null'] } },
+      },
+    },
+    inbox: {
+      required: false,
+      feature: 'inbox',
+      summary: 'Read pending messages for the current identity.',
+      errors: ['UNSUPPORTED_OP', 'UNAVAILABLE'],
+      inputSchema: { type: 'object', properties: { limit: { type: 'integer', default: 20 } } },
+      outputSchema: {
+        type: 'object',
+        required: ['messages'],
+        properties: { messages: { type: 'array', items: { $ref: '#/models/AgentMessage' } } },
+      },
+    },
+    rooms: {
+      required: false,
+      feature: 'rooms',
+      summary: 'List active messaging rooms/channels and their membership metadata.',
+      errors: ['UNSUPPORTED_OP', 'UNAVAILABLE'],
+      inputSchema: {
+        title: 'AgentMessagingRoomsParams',
+        type: 'object',
+        properties: {
+          includeArchived: { type: 'boolean', default: false },
+          limit: { type: 'integer', minimum: 1, default: 50 },
+        },
+      },
+      outputSchema: {
+        title: 'AgentMessagingRoomsResult',
+        type: 'object',
+        required: ['rooms'],
+        properties: {
+          rooms: {
+            type: 'array',
+            items: { $ref: '#/models/AgentMessagingRoom' },
+          },
+        },
+      },
+    },
+    peers: {
+      required: false,
+      feature: 'peers',
+      summary: 'Discover active peer agents/sessions registered on the messaging transport.',
+      errors: ['UNSUPPORTED_OP', 'UNAVAILABLE'],
+      inputSchema: {
+        title: 'AgentMessagingPeersParams',
+        type: 'object',
+        properties: {
+          room: { type: ['string', 'null'] },
+          status: { enum: ['online', 'idle', 'offline', 'all'], default: 'online' },
+          limit: { type: 'integer', minimum: 1, default: 100 },
+        },
+      },
+      outputSchema: {
+        title: 'AgentMessagingPeersResult',
+        type: 'object',
+        required: ['peers'],
+        properties: {
+          peers: {
+            type: 'array',
+            items: { $ref: '#/models/AgentMessagingPeer' },
+          },
+        },
+      },
+    },
+    ack: {
+      required: false,
+      feature: 'ack',
+      summary: 'Acknowledge or mark a received message as handled so it is not redelivered.',
+      errors: ['INVALID_PARAMS', 'UNSUPPORTED_OP', 'UNAVAILABLE'],
+      inputSchema: {
+        title: 'AgentMessagingAckParams',
+        type: 'object',
+        required: ['messageId'],
+        properties: {
+          messageId: { type: 'string', minLength: 1 },
+          identity: { type: ['string', 'null'] },
+          status: { enum: ['handled', 'rejected', 'deferred'], default: 'handled' },
+          note: { type: ['string', 'null'] },
+        },
+      },
+      outputSchema: {
+        title: 'AgentMessagingAckResult',
+        type: 'object',
+        required: ['acknowledged', 'messageId'],
+        properties: {
+          acknowledged: { type: 'boolean' },
+          messageId: { type: 'string' },
+          acknowledgedAt: { type: ['string', 'null'] },
+        },
+      },
+    },
+    'webhook-verify': {
+      required: false,
+      feature: 'webhook-verify',
+      summary: 'Verify an inbound messaging webhook payload signature and replay timestamp window.',
+      errors: ['INVALID_PARAMS', 'PERMISSION_DENIED', 'UNSUPPORTED_OP'],
+      inputSchema: {
+        title: 'AgentMessagingWebhookVerifyParams',
+        type: 'object',
+        required: ['payload', 'signature'],
+        properties: {
+          payload: { type: 'string', description: 'Raw serialized webhook request body.' },
+          signature: { type: 'string', description: 'Signature header value (e.g. sha256=<hex>).' },
+          timestamp: { type: ['string', 'null'], description: 'Optional timestamp header value for replay-skew protection.' },
+          headers: {
+            type: 'object',
+            additionalProperties: { type: 'string' },
+            description: 'Optional normalized lowercase HTTP headers.',
+          },
+          secretRef: {
+            type: ['string', 'null'],
+            description: 'Optional secret alias or endpoint key when verifying multiple webhook sources.',
+          },
+          maxSkewSeconds: { type: 'integer', minimum: 0, default: 300 },
+        },
+      },
+      outputSchema: {
+        title: 'AgentMessagingWebhookVerifyResult',
+        type: 'object',
+        required: ['valid'],
+        properties: {
+          valid: { type: 'boolean' },
+          reason: { type: ['string', 'null'] },
+          verifiedAt: { type: ['string', 'null'] },
+          keyId: { type: ['string', 'null'] },
+        },
+      },
+    },
+  },
+  stateProjection: {
+    description: 'Status and cached inbox projections may optionally be served via atomic state files when daemon IPC is paired with hybrid transport.',
+    fields: {
+      registryFile: 'Optional path to status/identity snapshot JSON',
+    },
+    operations: {
+      status: {
+        source: 'registryFile',
+        strategy: 'direct',
+      },
+    },
+  },
+  events: [
+    {
+      type: 'message.received',
+      summary: 'A new inbound message arrived for a subscribed agent.',
+      payload: {
+        type: 'object',
+        required: ['id', 'from'],
+        properties: {
+          id: { type: 'string' },
+          from: { type: 'string' },
+          room: { type: 'string' },
+          body: { type: 'string' },
+        },
+      },
+    },
+  ],
+  referenceImplementations: { providers: ['ryanhelms/agent-bus'], consumers: ['ryanhelms/northstar'] },
+  related: ['singleton-di', 'hybrid-state-exec-ipc', 'typed-pubsub-suppression'],
+  aiHints: {
+    constructorRecipe:
+      'Prefer Unix domain socket IPC (or mcp-bridge) for sub-10ms daemon delivery, falling back to exec when resident daemon is inactive.',
+    invariants: ['Use correlationId to pair request/reply flows across asynchronous deliveries.'],
+  },
+} as const satisfies ContractSpecification;
+
+export const messagingTckV110 = {
+  spiVersion: '0.2',
+  contract: 'agent-messaging@1',
+  version: '1.1.0',
+  summary: 'Conformance verification suite for agent-messaging@1 singleton/IPC providers.',
+  requiredFeatures: ['status', 'send'],
+  validateOutputSchema: true,
+  fixtures: [
+    {
+      id: 'status-fixture',
+      title: 'Connected IPC messaging transport status',
+      op: 'status',
+      params: {},
+      expectOk: true,
+      result: { connected: true, identity: 'agent-1', transport: 'ipc' },
+    },
+    {
+      id: 'send-fixture',
+      title: 'Delivered agent message fixture',
+      op: 'send',
+      params: { to: '__tck_probe__', body: 'TCK verification ping' },
+      expectOk: true,
+      result: { delivered: true, messageId: 'msg-tck-1' },
+    },
+    {
+      id: 'rooms-fixture',
+      title: 'Active messaging rooms fixture',
+      op: 'rooms',
+      whenFeature: 'rooms',
+      params: { includeArchived: false, limit: 20 },
+      expectOk: true,
+      result: {
+        rooms: [{ id: 'general', name: 'General', memberCount: 2, members: ['agent-1', 'agent-2'] }],
+      },
+    },
+    {
+      id: 'peers-fixture',
+      title: 'Active peer agents fixture',
+      op: 'peers',
+      whenFeature: 'peers',
+      params: { status: 'online', limit: 50 },
+      expectOk: true,
+      result: {
+        peers: [{ id: 'codex', name: 'Codex', harness: 'codex', status: 'online', rooms: ['general'] }],
+      },
+    },
+    {
+      id: 'ack-fixture',
+      title: 'Message acknowledgement fixture',
+      op: 'ack',
+      whenFeature: 'ack',
+      params: { messageId: 'tck-msg-1', status: 'handled' },
+      expectOk: true,
+      result: { acknowledged: true, messageId: 'tck-msg-1', acknowledgedAt: '2026-12-11T00:00:00.000Z' },
+    },
+    {
+      id: 'webhook-verify-fixture',
+      title: 'Webhook signature verification fixture',
+      op: 'webhook-verify',
+      whenFeature: 'webhook-verify',
+      params: {
+        payload: '{"event":"ping"}',
+        signature: 'sha256=0000000000000000000000000000000000000000000000000000000000000000',
+        timestamp: '1700000000',
+        maxSkewSeconds: 300,
+      },
+      expectOk: true,
+      result: { valid: false, reason: 'signature mismatch', verifiedAt: null },
+    },
+  ],
+  negative: [
+    {
+      id: 'send-missing-body',
+      title: 'send() missing body returns INVALID_PARAMS',
+      op: 'send',
+      optional: true,
+      params: { to: 'agent-2' },
+      expectErrorCode: 'INVALID_PARAMS',
+    },
+  ],
+  checks: [
+    {
+      id: 'status-check',
+      title: 'status() returns boolean connected flag',
+      op: 'status',
+      params: {},
+      expectOk: true,
+      assertions: [{ path: 'connected', type: 'boolean' }],
+    },
+    {
+      id: 'send-check',
+      title: 'send() returns boolean delivered flag',
+      op: 'send',
+      params: { to: '__tck_probe__', body: 'TCK verification ping' },
+      expectOk: true,
+      assertions: [{ path: 'delivered', type: 'boolean' }],
+    },
+    {
+      id: 'optional-rooms',
+      title: 'rooms() returns rooms[] array when advertised in features[]',
+      whenFeature: 'rooms',
+      optional: true,
+      op: 'rooms',
+      params: { includeArchived: false, limit: 20 },
+      expectOk: true,
+      assertions: [{ path: 'rooms', type: 'array' }],
+    },
+    {
+      id: 'optional-peers',
+      title: 'peers() returns peers[] array when advertised in features[]',
+      whenFeature: 'peers',
+      optional: true,
+      op: 'peers',
+      params: { status: 'online', limit: 50 },
+      expectOk: true,
+      assertions: [{ path: 'peers', type: 'array' }],
+    },
+    {
+      id: 'optional-ack',
+      title: 'ack() returns boolean acknowledged and messageId when advertised in features[]',
+      whenFeature: 'ack',
+      optional: true,
+      op: 'ack',
+      params: { messageId: 'tck-msg-1', status: 'handled' },
+      expectOk: true,
+      assertions: [
+        { path: 'acknowledged', type: 'boolean' },
+        { path: 'messageId', type: 'string' },
+      ],
+    },
+    {
+      id: 'optional-webhook-verify',
+      title: 'webhook-verify() returns boolean valid verdict when advertised in features[]',
+      whenFeature: 'webhook-verify',
+      optional: true,
+      op: 'webhook-verify',
+      params: {
+        payload: '{"event":"ping"}',
+        signature: 'sha256=0000000000000000000000000000000000000000000000000000000000000000',
+        timestamp: '1700000000',
+        maxSkewSeconds: 300,
+      },
+      expectOk: true,
+      assertions: [{ path: 'valid', type: 'boolean' }],
+    },
+    {
+      id: 'unknown-op-clean-error',
+      title: 'Unknown operation returns UNSUPPORTED_OP cleanly',
+      op: '__tck_nonexistent_op__',
+      params: {},
+      expectOk: false,
+      expectErrorCode: 'UNSUPPORTED_OP',
+    },
+  ],
+} as const satisfies TckSuite;

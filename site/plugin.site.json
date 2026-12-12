@@ -1,0 +1,179 @@
+{
+  "name": "harness-spi-architect",
+  "displayName": "Harness SPI Architect",
+  "version": "0.1.0",
+  "headline": "Replace a provider behind a tested contract",
+  "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
+  "marketplace": "ryanhelms/marketplace",
+  "marketplaceAlias": "ryanhelms",
+  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "license": "MIT",
+  "customDomain": "harness-spi-architect.helms.ai",
+  "harnesses": [
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "command": "/plugin install harness-spi-architect --marketplace ryanhelms/marketplace",
+      "note": "Restart Claude Code after install."
+    },
+    {
+      "id": "codex",
+      "label": "OpenAI Codex",
+      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace",
+      "note": "Enable harness-spi-architect@ryanhelms in /plugins."
+    },
+    {
+      "id": "antigravity",
+      "label": "Google Antigravity",
+      "command": "mkdir -p ~/.gemini/config/plugins && cp -R plugins/harness-spi-architect ~/.gemini/config/plugins/",
+      "note": "Run from a checkout of ryanhelms/marketplace."
+    }
+  ],
+  "capabilities": [
+    {
+      "kind": "skill",
+      "name": "harness-spi-architect",
+      "summary": "Guide a coding harness through discovery, planning, verification and rollback."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_analyze",
+      "summary": "Find imports, dependency cycles and likely integration points. Review ranked contract suggestions with source locations."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_portfolio",
+      "summary": "Compare up to 16 named projects in inspection mode. Trace declared providers, missing contracts and incompatible versions across checkouts."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_map",
+      "summary": "Inspect module dependencies and external integrations as Mermaid diagrams."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_govern",
+      "summary": "Check direct imports against forbidden dependency rules. A partial scan cannot pass."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_studio",
+      "summary": "Explore architecture findings in a compatible MCP Apps host."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_document",
+      "summary": "Write an offline report to .harness-spi/report.html without overwriting an existing file. Requires write access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_catalog",
+      "summary": "List the bundled SPI contracts and operations offline."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_extract",
+      "summary": "Draft a contract from a typed TypeScript async export in inspection mode. Replace placeholder examples with reviewed fixtures."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_contract",
+      "summary": "Draft a local contract and conformance checks from synthetic examples."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_assess",
+      "summary": "Rank contract candidates with supporting evidence and coverage warnings."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_design",
+      "summary": "Compare internal and isolated designs using the dependencies observed in the project."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_generate",
+      "summary": "Preview generated TypeScript, Python, Go or CLI bridge files in inspection mode without writing to disk."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_plan",
+      "summary": "Preview generated files and consumer edits before applying a migration."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_apply",
+      "summary": "Apply the reviewed plan by ID. Reject changed inputs. Requires write access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_status",
+      "summary": "Check provider bindings and detect changes to managed files."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_verify",
+      "summary": "Run trusted application code against synthetic cases for the active provider. Requires execute access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_compare",
+      "summary": "Run both implementations on the same inputs. Use only side-effect-safe fixtures. Requires execute access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_benchmark",
+      "summary": "Measure repeated fixture durations, including the median and 95th percentile. Requires execute access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_switch",
+      "summary": "Compare both providers, switch the binding and restore it if the new contract test fails. Requires full access."
+    },
+    {
+      "kind": "MCP",
+      "name": "architect_rollback",
+      "summary": "Reverse import edits and remove generated files. Preserve later edits by refusing rollback on drift. Requires write access."
+    },
+    {
+      "kind": "CLI",
+      "name": "spi",
+      "summary": "Forward commands to the pinned Harness SPI CLI. Run node scripts/architect.mts spi --help to list them."
+    },
+    {
+      "kind": "MCP",
+      "name": "spi_semver_check",
+      "summary": "Check version compatibility in inspection mode. Other bundled SPI tools require full host access."
+    },
+    {
+      "kind": "MCP",
+      "name": "spi_codegen",
+      "summary": "Generate a contract SDK and conformance suite for TypeScript, Python, Go or the CLI bridge. Requires full access."
+    }
+  ],
+  "quickstart": [
+    {
+      "title": "Analyze the plugin checkout with Node.js 22.18 or later",
+      "command": "node scripts/architect.mts analyze --root ."
+    },
+    {
+      "title": "Generate dependency and integration diagrams",
+      "command": "node scripts/architect.mts map --root ."
+    },
+    {
+      "title": "Preview the quote migration without writing files",
+      "command": "node scripts/architect.mts plan --input examples/quote/plan.json --root examples/quote"
+    },
+    {
+      "title": "Start the read-only MCP server over standard input and output",
+      "command": "node scripts/architect.mts mcp --root . --access inspect"
+    }
+  ],
+  "releases": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-12",
+      "summary": "Map dependencies within and across projects, extract TypeScript contracts, preview generated SDKs and test or roll back provider changes."
+    }
+  ]
+}

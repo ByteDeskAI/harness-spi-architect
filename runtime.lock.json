@@ -1,0 +1,282 @@
+{
+  "source": "harness-spi",
+  "commit": "476ebc0e22e572c408ddb45ddc01246bc962374b",
+  "version": "0.9.0",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "9e1de8738ed2dc30f3ce079e265c64b5aaa191c746daa25b91dc96d9406ca07d",
+      "executable": false
+    },
+    {
+      "path": "assets/studio.html",
+      "sha256": "6be95360368be2d6c47e15cc7fe1d1d9c29ee606a75fe22f4a565419577e4472",
+      "executable": false
+    },
+    {
+      "path": "catalog/src/contracts.mts",
+      "sha256": "da4793fd6431aaf5846794082ccdb4f55e8697fbaff8c1b78ac031a1dde7e787",
+      "executable": false
+    },
+    {
+      "path": "catalog/src/kernel-tck.mts",
+      "sha256": "bce8060a73ddac717a0c880f63919506a695c6108385a2b98d9358b0ff10153d",
+      "executable": false
+    },
+    {
+      "path": "catalog/src/messaging-v110.mts",
+      "sha256": "2b0594dd8d453561712cd236368ec1881d36a42db6d08c1b9ba3e8791f003040",
+      "executable": false
+    },
+    {
+      "path": "catalog/src/messaging-v120.mts",
+      "sha256": "12c9e1dae5e8b42383c36cb6b9aaa12d1e85c59ca8a2209cb5aeb12cb311baaf",
+      "executable": false
+    },
+    {
+      "path": "catalog/src/tck.mts",
+      "sha256": "6f8a73d01f48e46bd87922f4aadfcbb9b13b3038d594967e9ab2333a7fe62c67",
+      "executable": false
+    },
+    {
+      "path": "lib/auth-store.mts",
+      "sha256": "f24ce4675ef17fa179d509150c54c64bafc3671d0f704548adc6f08d9de03ae7",
+      "executable": false
+    },
+    {
+      "path": "lib/catalog-client.mts",
+      "sha256": "3c9de383258e8ed5754d3c9e8cde72c7e86ff5230fb34035489259bcbffbbdb9",
+      "executable": false
+    },
+    {
+      "path": "lib/cli-core.mts",
+      "sha256": "96e130186bfbbd8b142fe44a0b7f8c215760d009e231faec869e2996902c5850",
+      "executable": false
+    },
+    {
+      "path": "lib/client.mts",
+      "sha256": "a22d1cb966d57f79e591f3cad968764edc9d0ddb211d680bb6d60aa7bd60af27",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/index.mts",
+      "sha256": "067380838639bf0820cceda5e9763509e46608c569485d1b16d490c46fcf4135",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/ir.mts",
+      "sha256": "ee435b2cc19d85e7d391cfa1e2edd558cea6c6aa6dfd3f6c0e294fccbc339725",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/normalizer.mts",
+      "sha256": "25deb9da899998b760b4fd357c5656813f844e1e16464e4ced08b0079630b77d",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/target.mts",
+      "sha256": "97709a63af4c0e2021dc7bf56ecdd828dd2a4029a6e57a0487fc99b1d64de126",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/targets/bridge.mts",
+      "sha256": "0fd9588205e387f35d8d56378f1a38c4e57a24d47b48ec6e848b58bfc7740f78",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/targets/go.mts",
+      "sha256": "45437c31889e854f921263564f03a93f2418429c6f4006c5883881e7e19c6d6f",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/targets/py.mts",
+      "sha256": "1b83e737b4d74f2c39af1e12940d9e0e38f3103042d00844378d44b8e29499c0",
+      "executable": false
+    },
+    {
+      "path": "lib/codegen-core/targets/ts.mts",
+      "sha256": "4dc0fcdfeda8525cc836e9c10b9b94d867ada479ebd79572526319cca2fd12c1",
+      "executable": false
+    },
+    {
+      "path": "lib/construct.mts",
+      "sha256": "dabf0b081339a7ba265eaa8b4017a08cc2f0eba32e3e933a62dd8ecf04e454d2",
+      "executable": false
+    },
+    {
+      "path": "lib/container.mts",
+      "sha256": "986ce65ada4e7ef50ee19e2c360181b8c8954ff979d66979e2d3b15f13811a54",
+      "executable": false
+    },
+    {
+      "path": "lib/contracts-lifecycle.mts",
+      "sha256": "b1e8326ab6ba71260547e41894a65f615f4e4ea11c03e635efdb638fc005ec26",
+      "executable": false
+    },
+    {
+      "path": "lib/events.mts",
+      "sha256": "e9a06b665bdac0ddc82fc78b175f0631b842bbc22a2dfa64fe86d69b7bd5eafe",
+      "executable": false
+    },
+    {
+      "path": "lib/exec-pool.mts",
+      "sha256": "95db31840bf92eae2d70fc854a4d8b1f4b11ea9ea554471a5d32874b18b8d1c8",
+      "executable": false
+    },
+    {
+      "path": "lib/generated-contracts.mts",
+      "sha256": "9365edd2c37df2e646895104f5215363eaba853b1fef36f7573bda4c10da6835",
+      "executable": false
+    },
+    {
+      "path": "lib/invocation-policy.mts",
+      "sha256": "5c7a34026a4006f7014d700cb0cadc281ccf64454fceded2f9eec1eaa60c1c28",
+      "executable": false
+    },
+    {
+      "path": "lib/lite.mts",
+      "sha256": "374a25da81aba8e985901fa78b52715aab8aaade41cca9f7e6e847b156c33d67",
+      "executable": false
+    },
+    {
+      "path": "lib/lockfile.mts",
+      "sha256": "d859b865b2f645cad873f8fdc3ab8a869353f0668cbbd30cc09cfad664c8a394",
+      "executable": false
+    },
+    {
+      "path": "lib/mcp.mts",
+      "sha256": "492b5d3eea0e3176597bf62cb88dad54fcc2f878e97e30d2b6b6c94e1105c055",
+      "executable": false
+    },
+    {
+      "path": "lib/message-hints.mts",
+      "sha256": "4a733a6453913cc8b23c0f24c8cd73b75edc648d799800dce92c6273975ca03a",
+      "executable": false
+    },
+    {
+      "path": "lib/messaging-tck.mts",
+      "sha256": "ab11368bd91f9496957bd8a1b92632d57fbad0d3b1f39df6ffa9ef1951f06194",
+      "executable": false
+    },
+    {
+      "path": "lib/messaging.mts",
+      "sha256": "248a08d0c0e93df7db0f5f5f316a9675c9072abc3d7595159def12b655ddb769",
+      "executable": false
+    },
+    {
+      "path": "lib/operator-mentions.mts",
+      "sha256": "b7c1ae9bdf90a98593477793ebfaa34ea1a7087337281e46ca45394524031087",
+      "executable": false
+    },
+    {
+      "path": "lib/paths.mts",
+      "sha256": "da3da10a0a2e1370345f0ddb0a3443bcbf3bcd3147105d8924b99deb0952c24f",
+      "executable": false
+    },
+    {
+      "path": "lib/ports.mts",
+      "sha256": "e0bc400c0091a5c69fc2c8c25c80e3e4f88637440139fdb0d982dd761e46ece0",
+      "executable": false
+    },
+    {
+      "path": "lib/provider-base.mts",
+      "sha256": "1b831eebebe977b804c08f3c3c14156b5057757a6ab001d97c84702648177a02",
+      "executable": false
+    },
+    {
+      "path": "lib/registry-builder.mts",
+      "sha256": "6ccb6aa945966fc794a84d35c0120c0aaf8737d8c80148bdb868607361893c53",
+      "executable": false
+    },
+    {
+      "path": "lib/search-engine.mts",
+      "sha256": "764244fbec51afcafca1237e97b62a52efd6fa9c3da2fc12991b16511521fb84",
+      "executable": false
+    },
+    {
+      "path": "lib/semver.mts",
+      "sha256": "8cf61919c8248074b99b52c333ee9f8d979de8e2d9552cd0da7c9c364f2999d8",
+      "executable": false
+    },
+    {
+      "path": "lib/signing.mts",
+      "sha256": "bae50c69c367c1e95cb5e57e062e189a5418461499bf82fec410f93451904e63",
+      "executable": false
+    },
+    {
+      "path": "lib/spi-codegen/bootstrapper.mts",
+      "sha256": "431fd71bde43bdddfcf557422e64a7596ca80d504eacbdb35af95f70385d54db",
+      "executable": false
+    },
+    {
+      "path": "lib/spi-codegen/index.mts",
+      "sha256": "a8076c594cc755db3b0bd82a613cede25d4a903fe2d7a029a6df3904a4983c21",
+      "executable": false
+    },
+    {
+      "path": "lib/spi-codegen/profile.mts",
+      "sha256": "4c79df38bf207c6f706d652aa5ee5dc3912aeef7d98edfcd93ec1adf1fe43ae4",
+      "executable": false
+    },
+    {
+      "path": "lib/spi-codegen/registry-emitter.mts",
+      "sha256": "9838b97f59ffcae99b8ac1588d97f26d0bc737ee84e196f97ce3cdfbf202175d",
+      "executable": false
+    },
+    {
+      "path": "lib/strategies.mts",
+      "sha256": "50e51420069989b38bd3caa2a5f6bddc3a9eaf31598f0b2c5fcad3f2851cfd38",
+      "executable": false
+    },
+    {
+      "path": "lib/tck.mts",
+      "sha256": "44e564fd468f8e2459acb2a7bcd21a856595fc4079357d9e31fe387ba4bb28d0",
+      "executable": false
+    },
+    {
+      "path": "lib/transports.mts",
+      "sha256": "6b103c64082a06a71ad5f79d371bf062faa36e3fa981ee324ba699ca1757be42",
+      "executable": false
+    },
+    {
+      "path": "lib/types.mts",
+      "sha256": "bd5bca63d88b4a273816c4602907fe822fa9897da1783b2b2d0279648c8cd67f",
+      "executable": false
+    },
+    {
+      "path": "lib/uri-resolver.mts",
+      "sha256": "2e3dad8c8101728f1069afdfa4e6950d42e84cededb686f88a11e517d1d0af28",
+      "executable": false
+    },
+    {
+      "path": "lib/validators.mts",
+      "sha256": "19f2c953b719e4867b980bc69df20e4974dfa3094f871c07b84417169304b20d",
+      "executable": false
+    },
+    {
+      "path": "package.json",
+      "sha256": "5812fe4009531105aa576ff5fcc51573a52265b05aafae11e392dc178a7566d8",
+      "executable": false
+    },
+    {
+      "path": "scripts/harness-spi.mts",
+      "sha256": "766c818aad5e6436ee9a322d4bd9e00d26e080edf9050d21477aeeefb42d36ef",
+      "executable": true
+    },
+    {
+      "path": "server/handler.mts",
+      "sha256": "266b8786467bdffe81e8aa2dab3bbd72e5f7ef1cb6dda4a80812c7c779813661",
+      "executable": false
+    },
+    {
+      "path": "server/node-server.mts",
+      "sha256": "a0b8919c5e1470b83c642562cf101c0fc537aaef72f738cd5c2185593a282651",
+      "executable": false
+    },
+    {
+      "path": "server/writable-store.mts",
+      "sha256": "e4de896dd22d7121bc902def3be5b7c1234c1369942ac12adbd06be6d0991f45",
+      "executable": false
+    }
+  ]
+}

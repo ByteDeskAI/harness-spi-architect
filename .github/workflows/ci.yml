@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install locked development tools
+        run: npm ci --no-audit --no-fund
+      - name: Install shared design system and documentation packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || github.token }}
+        run: npm --prefix site ci --no-audit --no-fund
+      - name: Check types and regenerate Studio
+        run: |
+          npm run typecheck
+          npm run build:studio
+          git diff --exit-code -- studio/index.html
+      - name: Manifest versions agree
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = [
+              ".claude-plugin/plugin.json",
+              ".codex-plugin/plugin.json",
+              ".antigravity-plugin/plugin.json",
+              "package.json",
+              "site/package.json",
+              "site/plugin.site.json",
+            ].filter((f) => fs.existsSync(f));
+            const versions = new Map(files.map((f) => [f, JSON.parse(fs.readFileSync(f, "utf8")).version]));
+            const unique = new Set(versions.values());
+            if (unique.size !== 1 || unique.has(undefined)) {
+              console.error("Manifest versions disagree:", Object.fromEntries(versions));
+              process.exit(1);
+            }
+          '
+      - name: Check rulebook projections
+        run: |
+          if [ -f .rules/sync.mjs ]; then node .rules/sync.mjs --check; fi
+      - name: Validate local deployment configuration
+        run: node site/scripts/validate-deploy-config.mjs --site-dir site
+      - run: npm test --if-present
+      - run: npm install -g @anthropic-ai/claude-code@2.1.339
+      - name: Strict-validate vendor.json output
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const os = require("node:os");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+            const v = JSON.parse(fs.readFileSync("vendor.json", "utf8"));
+            const stage = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-validate-"));
+            try {
+              for (const rel of v.output || []) {
+                if (fs.existsSync(rel)) fs.cpSync(rel, path.join(stage, rel), { recursive: true });
+              }
+              execFileSync("claude", ["plugin", "validate", "--strict", stage], { stdio: "inherit" });
+            } finally {
+              fs.rmSync(stage, { recursive: true, force: true });
+            }
+          '

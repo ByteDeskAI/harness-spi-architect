@@ -1,0 +1,24 @@
+{
+  "$comment": "Self-contained plugin. Keep the analysis workspace separate from the installed plugin, pinned SPI runtime and offline Studio.",
+  "enabled": true,
+  "test": "npm test",
+  "output": [
+    ".claude-plugin",
+    ".codex-plugin",
+    ".antigravity-plugin",
+    "plugin.json",
+    ".mcp.json",
+    "mcp_config.json",
+    "capabilities.json",
+    "runtime",
+    "runtime.lock.json",
+    "studio/index.html",
+    "studio/embed.mts",
+    "lib",
+    "scripts/architect.mts",
+    "skills",
+    "package.json",
+    "README.md",
+    "LICENSE"
+  ]
+}

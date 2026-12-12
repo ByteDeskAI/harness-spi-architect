@@ -1,0 +1,55 @@
+{
+  "configured": true,
+  "pluginName": "harness-spi-architect",
+  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "marketplace": "ryanhelms/marketplace",
+  "marketplaceAlias": "ryanhelms",
+  "sitePath": "site",
+  "pluginPath": ".",
+  "cloudflare": {
+    "workerName": "harness-spi-architect-site",
+    "customDomain": "harness-spi-architect.helms.ai",
+    "compatibilityDate": "2026-11-01"
+  },
+  "docs": {
+    "format": "okf-0.2",
+    "root": "docs",
+    "mounts": [
+      {
+        "id": "components",
+        "label": "Skills & Commands",
+        "kind": "plugin-components",
+        "skillsPath": "skills"
+      }
+    ],
+    "checkInCi": true,
+    "strictLooseDocs": true
+  },
+  "rulebook": {
+    "hub": "plugin-site-rulebook-hub",
+    "remote": "https://github.com/ryanhelms/plugin-site-rulebook-hub.git",
+    "checkInCi": true
+  },
+  "orgDeps": {
+    "scope": "@ryanhelms",
+    "registry": "https://npm.pkg.github.com",
+    "dirs": [
+      ".",
+      "site"
+    ],
+    "commitMode": "pr"
+  },
+  "vault": {
+    "repository": "ryanhelms/plugin-deploy-vault",
+    "file": "vault/deploy-secrets.enc.json",
+    "workflow": "provision-repo.yml"
+  },
+  "requiredSecrets": [
+    "CLOUDFLARE_API_TOKEN",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "PACKAGES_READ_TOKEN"
+  ],
+  "requiredDependabotSecrets": [
+    "PACKAGES_READ_TOKEN"
+  ]
+}

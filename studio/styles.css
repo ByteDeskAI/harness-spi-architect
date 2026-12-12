@@ -1,0 +1,91 @@
+@import '@ryanhelms/tokens/helms/index.css';
+@import '@ryanhelms/ui/css/base/reset.css';
+@import '@ryanhelms/ui/css/base/reduced-motion.css';
+
+html,body { overflow-x:clip }
+body { font-size:var(--font-size-ui); overflow-wrap:anywhere }
+main,.bar { max-width:var(--max); margin:auto; padding-inline:clamp(14px,3vw,38px) }
+header { border-bottom:1px solid var(--line-200); background:var(--bg-000) }
+.bar,.intro,.controls,nav,.reference { display:flex; align-items:center; gap:12px }
+.bar { min-height:62px; padding-block:10px }
+.bar svg,.bar strong span,code,.label,.badge { color:var(--accent-text) }
+.bar svg { flex:none }
+.bar strong,h1,h2,h3 { font-family:var(--font-display); line-height:1.25; letter-spacing:var(--tracking-title); margin:0; font-weight:var(--weight-semibold) }
+.bar strong { font-size:var(--font-size-lede); margin-right:auto }
+.bar .label { color:var(--success) }
+.bar .label::before { content:""; display:inline-block; background:currentColor; width:7px; height:7px; border-radius:50%; margin-right:8px }
+.label,small,footer,#stack,.badge { font:var(--font-size-caption)/1.5 var(--font-mono) }
+.label { text-transform:uppercase; letter-spacing:var(--tracking-label); font-size:var(--font-size-label) }
+button,summary,select { cursor:pointer }
+button,input,select { background:var(--bg-200); color:var(--text-100); border:1px solid var(--line-300); border-radius:var(--radius-sm); font:inherit; padding:8px 13px; min-height:40px }
+button:disabled { opacity:.6; cursor:wait }
+button:hover,button:focus-visible,summary:hover { background:var(--accent-soft); color:var(--accent-text); border-color:var(--accent-text) }
+#refresh { background:var(--accent-text); color:var(--on-accent); font-weight:bold }
+#status:empty { display:none }
+#status,#alerts { color:var(--warning) }
+p { margin:8px 0 12px }
+main { padding-block:clamp(16px,3vw,32px) }
+.intro { justify-content:space-between; flex-wrap:wrap; gap:4px 20px }
+h1 { font-size:clamp(26px,4vw,38px); letter-spacing:var(--tracking-display) }
+h2 { font-size:var(--font-size-title-sm) }
+h3 { font-size:var(--font-size-lede) }
+#stack,small,footer,.caption,.empty { color:var(--text-200) }
+#summary { display:grid; grid-template-columns:repeat(4,1fr); background:var(--line-200); gap:1px; border:1px solid var(--line-200); margin:20px 0; border-radius:var(--radius-md); overflow:clip }
+#summary>div { background:var(--bg-200); padding:15px 20px; display:flex; align-items:baseline; flex-wrap:wrap; gap:0 12px; color:var(--text-200) }
+#summary strong { font:600 26px/1.25 var(--font-display); color:var(--text-100) }
+#summary>div:nth-child(3) strong { color:var(--accent-text) }
+nav { gap:2px; border-bottom:1px solid var(--line-200); flex-wrap:wrap; margin-bottom:22px }
+nav button { border:0; border-radius:0; background:none; color:var(--text-200); padding:12px 17px; border-bottom:2px solid transparent; font-weight:600 }
+nav [aria-pressed=true] { color:var(--text-100); border-color:var(--signal) }
+.controls { margin:18px 0 }
+.controls input { flex:1 }
+.controls select { flex:2; font:var(--font-size-small)/1.5 var(--font-mono) }
+.flow { display:grid; grid-template-columns:1fr .86fr 1fr; align-items:center; gap:clamp(26px,5vw,60px); padding:24px; margin-bottom:16px; min-height:270px; border:1px solid var(--line-200); border-radius:var(--radius-md); background-color:var(--bg-000); background-image:radial-gradient(var(--line-200) 1px,transparent 1px); background-size:16px 16px }
+.list { display:grid; gap:7px }
+.node,.focus,.empty { display:block; width:100%; text-align:left; background:var(--bg-200); padding:12px; border-radius:var(--radius-sm); font:var(--font-size-small)/1.45 var(--font-mono); border:1px solid var(--line-200) }
+.node small,.focus small { display:block; margin-top:5px }
+.node.local { border-left:3px solid var(--success) }
+.node.external { border-left:3px solid var(--signal) }
+.node.unresolved { border:1px dashed var(--warning) }
+.focus { padding:18px; background:var(--accent-soft); border-color:var(--accent-text); position:relative; box-shadow:var(--glow-panel) }
+.focus strong { display:block; margin-top:9px; font-size:var(--font-size-body) }
+.focus::before,.focus::after { content:"→"; position:absolute; top:50%; transform:translateY(-50%); font:24px/1 var(--font-mono); color:var(--accent-text); text-align:center; width:clamp(26px,5vw,60px) }
+.focus::before { right:100% }
+.focus::after { left:100% }
+.lane h3 { margin-bottom:8px; color:var(--text-200) }
+summary { padding:10px 0; font-weight:500 }
+details { border-bottom:1px solid var(--line-200) }
+pre { overflow:auto; background:var(--bg-000); padding:12px; max-height:320px }
+article,.guide>div { background:var(--bg-200); padding:18px; border:1px solid var(--line-200); border-radius:var(--radius-md) }
+article h3 { margin:4px 0 6px }
+.badge { display:inline-block; background:var(--accent-soft); padding:4px 9px; margin-left:12px; border-radius:var(--radius-sm); vertical-align:middle }
+article .list { margin-top:10px }
+.reference { width:100%; text-align:left; flex-wrap:wrap; gap:2px 14px; font:var(--font-size-small)/1.6 var(--font-mono); color:var(--accent-text); background:var(--bg-100); border-color:var(--line-200) }
+.reference span { color:var(--text-200) }
+.guide { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:18px 0 }
+.guide>div { border-top:2px solid var(--success) }
+.guide>div:nth-child(2) { border-top-color:var(--accent-text) }
+.guide>div:nth-child(3) { border-top-color:var(--signal) }
+.section>h3 { margin:22px 0 10px }
+footer { margin-top:26px }
+@media(max-width:760px) {
+  .bar { flex-wrap:wrap; gap:8px }
+  .bar .label { display:none }
+  .bar strong { font-size:var(--font-size-ui) }
+  #summary>div { padding:12px; flex-direction:column; font-size:var(--font-size-small) }
+  .flow { padding:16px }
+  .node,.focus { padding:10px; font-size:var(--font-size-caption) }
+  .guide { grid-template-columns:1fr }
+}
+@media(max-width:600px) {
+  .controls { flex-direction:column; align-items:stretch; gap:6px }
+  #summary { grid-template-columns:1fr 1fr; margin:12px 0 }
+  #summary>div { flex-direction:row; align-items:baseline; padding:8px 12px }
+  nav { gap:0; margin-bottom:15px }
+  nav button { padding-inline:6px; font-size:var(--font-size-small); flex:auto }
+  .flow { grid-template-columns:1fr; gap:26px }
+  .focus::before,.focus::after { content:"↓"; top:100%; left:50%; right:auto; transform:translateX(-50%) }
+  .focus::before { top:auto; bottom:100% }
+  .bar svg { width:24px }
+  #refresh { order:3; flex-basis:100% }
+}

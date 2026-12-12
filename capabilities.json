@@ -1,0 +1,12 @@
+{
+  "spiVersion": "0.2",
+  "plugin": "harness-spi-architect",
+  "version": "0.1.0",
+  "role": "architect",
+  "accessStack": [
+    "mcp",
+    "cli"
+  ],
+  "provides": [],
+  "consumes": []
+}

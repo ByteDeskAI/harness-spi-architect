@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'sha256-STYLE_HASH'">
+  <title>Harness SPI Architect · Studio</title>
+  <!--CSS-->
+</head>
+<body>
+  <header><div class="bar">
+    <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M3 24V9l13-7 13 7v15l-13 6zM3 9l13 7 13-7M16 16v14"/>
+      <path d="M10 13v8l6 3 6-3v-8" stroke="var(--signal)"/>
+    </svg>
+    <strong>Harness SPI <span>Architect</span></strong>
+    <span id="mode" class="label">Studio</span>
+    <button id="refresh" hidden>Refresh analysis</button>
+    <button id="theme" aria-label="Toggle color theme">Light</button>
+  </div></header>
+  <main>
+    <p id="status" role="status">Connecting to the host…</p>
+    <noscript>Open this report in a browser with JavaScript enabled.</noscript>
+    <div id="workspace" hidden>
+      <div class="intro">
+        <h1>Architecture explorer</h1>
+        <div id="stack"></div>
+      </div>
+      <section aria-label="Scan summary" id="summary"></section>
+      <div id="alerts"></div>
+      <nav aria-label="Report views" id="views"></nav>
+      <section aria-label="Report details" id="panel"></section>
+      <footer>Static analysis · Review inferred relationships against the source before making changes.</footer>
+    </div>
+  </main>
+  <!--DATA-->
+  <!--APP-->
+</body>
+</html>

@@ -1,0 +1,175 @@
+import pkg from '../package.json' with { type: 'json' };
+import { App } from '@modelcontextprotocol/ext-apps';
+import { isSnapshot, type Snapshot } from './model.ts';
+import { button, disclosure, el, list, references, section } from './components.ts';
+import { rulePreview } from './review.ts';
+import { dependencyMap } from './map.ts';
+
+const views = ['Map', 'Contracts', 'Boundaries', 'Review'] as const;
+type View = typeof views[number];
+function element(id: string): HTMLElement {
+  const node = document.getElementById(id);
+  if (!node) throw new Error('Studio is missing ' + id);
+  return node;
+}
+
+const panel = element('panel');
+const status = element('status');
+const refresh = element('refresh');
+const theme = element('theme');
+let current: View = 'Map';
+
+function applyTheme(light: boolean): void {
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  theme.textContent = light ? 'Dark' : 'Light';
+}
+try { applyTheme(localStorage.getItem('architect-theme') === 'light'); } catch { /* Storage is optional in host frames. */ }
+theme.onclick = () => {
+  applyTheme(document.documentElement.dataset.theme !== 'light');
+  try { localStorage.setItem('architect-theme', document.documentElement.dataset.theme ?? 'dark'); } catch { /* Session only. */ }
+};
+
+function render(report: Snapshot): void {
+  const viewButtons = new Map<View, HTMLButtonElement>();
+  function openFile(path: string): void {
+    show('Map', path);
+    panel.querySelector('select')?.focus();
+  }
+  function contracts(): HTMLElement {
+    const body = section('Contract candidates', 'Compare suggested interfaces with the registry before authoring a new contract.');
+    body.append(list(report.recommendations, c => {
+      const item = el('article');
+      const title = el('h3', '', c.title);
+      title.append(el('span', 'badge', 'Score ' + c.score));
+      item.append(title, el('code', '', c.id), el('p', '', c.rationale));
+      const steps = el('ol');
+      for (const task of [
+        'Review the referenced calls and record representative success and failure fixtures.',
+        'Check the schema and side effects of ' + c.id + ' against those fixtures.',
+        'Wrap the existing implementation as the baseline. Keep its binding available for rollback.',
+        'Run conformance tests and compare the alternative using isolated fixtures.',
+        'Switch one consumer at a time. Verify the effective binding before increasing coverage.',
+      ]) steps.append(el('li', '', task));
+      item.append(disclosure('Migration checklist', steps), references(c.evidence, openFile));
+      return item;
+    }, 'No contract candidates were identified.'));
+    return body;
+  }
+  function boundaries(): HTMLElement {
+    const body = section('Boundary review', 'Imports suggest where to inspect data flow. Confirm the execution environment before deciding which code to trust.');
+    const guide = el('div', 'guide');
+    for (const [name, text] of [
+      ['Internal', 'Restrict allowed callers, operations and provider IDs. Validate inputs and outputs.'],
+      ['Policy gate', 'Require every mandatory guard and redactor to complete successfully before dispatch.'],
+      ['External', 'Use a separately enforced isolation layer and test resource restrictions before granting access.'],
+    ] as const) {
+      const note = el('div');
+      note.append(el('h3', '', name), el('p', '', text));
+      guide.append(note);
+    }
+    body.append(guide, el('h3', 'label', 'Detected integrations'));
+    body.append(list(report.integrations, i => {
+      const item = el('article');
+      item.append(el('span', 'label', i.kind), el('h3', '', i.name), references(i.evidence, openFile));
+      return item;
+    }, 'No integration signals were detected.'));
+    const outside = report.edges.filter(edge => edge.kind === 'external');
+    body.append(el('h3', 'label', 'External imports · ' + outside.length),
+      list(outside, edge => references([{ file: edge.from, line: edge.line, symbol: edge.to }], openFile), 'No external imports found.'));
+    return body;
+  }
+  function review(): HTMLElement {
+    const body = section('Dependency review', 'Inspect cycles and unresolved imports before moving an implementation behind a contract.');
+    body.append(rulePreview(report.edges, openFile));
+    const unknown = report.edges.filter(edge => edge.kind === 'unresolved');
+    body.append(el('h3', 'label', 'Cycles · ' + report.cycles.length), list(report.cycles, cycle => {
+      const item = el('article');
+      for (const path of cycle) item.append(button(path, () => openFile(path), 'reference'));
+      return item;
+    }, 'No cycles detected in resolved imports.'));
+    body.append(el('h3', 'label', 'Unresolved · ' + unknown.length),
+      list(unknown, edge => references([{ file: edge.from, line: edge.line, symbol: edge.to }], openFile), 'No unresolved imports recorded.'));
+    return body;
+  }
+  const renderers: Record<View, (file?: string) => HTMLElement> = {
+    Map: file => dependencyMap(report, file), Contracts: contracts, Boundaries: boundaries, Review: review,
+  };
+  function show(view: View, file?: string): void {
+    current = view;
+    for (const [name, control] of viewButtons) control.setAttribute('aria-pressed', String(view === name));
+    panel.replaceChildren(renderers[view](file));
+  }
+  const tabs = element('views');
+  tabs.replaceChildren();
+  for (const view of views) {
+    const control = button(view, () => show(view));
+    control.setAttribute('aria-controls', 'panel');
+    tabs.append(control);
+    viewButtons.set(view, control);
+  }
+  const summary = element('summary');
+  summary.replaceChildren();
+  for (const [name, count] of [
+    ['Files', report.files.length], ['Imports', report.edges.length],
+    ['Contracts suggested', report.recommendations.length], ['Cycles', report.cycles.length],
+  ] as const) {
+    const metric = el('div');
+    metric.append(el('strong', '', count.toLocaleString()), el('span', '', name));
+    summary.append(metric);
+  }
+  element('stack').textContent = [...report.languages, ...report.frameworks].join(' · ');
+  const alerts = element('alerts');
+  alerts.replaceChildren();
+  if (report.truncated) alerts.append(el('p', '', 'Scan limit reached. These results cover only part of the workspace.'));
+  if (report.warnings.length) alerts.append(disclosure('Scan warnings · ' + report.warnings.length,
+    list(report.warnings, warning => el('p', '', warning), '')));
+  element('workspace').hidden = false;
+  status.textContent = '';
+  show(current);
+}
+
+function accept(data: unknown): boolean {
+  const value = data && typeof data === 'object' && 'analysis' in data ? data.analysis : data;
+  if (!isSnapshot(value)) return false;
+  render(value);
+  return true;
+}
+
+async function connect(): Promise<void> {
+  const app = new App({ name: 'Harness SPI Architect', version: pkg.version }, {});
+  app.ontoolresult = result => {
+    if (!result.isError) accept(result.structuredContent);
+    else status.textContent = 'The host could not scan this workspace. Check the requested scope.';
+  };
+  await app.connect();
+  element('mode').textContent = 'Host';
+  if (!(refresh instanceof HTMLButtonElement)) return;
+  refresh.hidden = false;
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    status.textContent = 'Reading the workspace…';
+    try {
+      const result = await app.callServerTool({ name: 'architect_analyze', arguments: {} });
+      if (result.isError || !accept(result.structuredContent)) status.textContent = 'No valid analysis returned. Check the host workspace.';
+    } catch {
+      status.textContent = 'Unable to refresh. Check the host connection.';
+    } finally {
+      refresh.disabled = false;
+    }
+  };
+  if (element('workspace').hidden) status.textContent = 'Waiting for analysis. Use Refresh analysis to scan the host workspace.';
+}
+
+const raw = element('snapshot').textContent;
+if (raw && raw !== 'null') {
+  element('mode').textContent = 'Snapshot';
+  try {
+    if (!accept(JSON.parse(raw))) status.textContent = 'The saved report does not match this version of Studio.';
+  } catch {
+    status.textContent = 'The saved analysis is incomplete. Export a fresh report.';
+  }
+} else if (window.parent !== window) {
+  void connect().catch(() => { status.textContent = 'The MCP host could not connect. Open an exported snapshot instead.'; });
+} else {
+  status.textContent = 'Open Studio through an MCP Apps host or use the Architect CLI to export a standalone report.';
+}
