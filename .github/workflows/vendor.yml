@@ -1,5 +1,5 @@
-# Vendors this plugin into Helms-AI/marketplace when .claude-plugin/plugin.json version changes.
-# Needs the APP_PRIVATE_KEY secret (marketplace-vendoring GitHub App).
+# Publish version changes through the Helms-AI marketplace app.
+# Requires the HELMS_MARKETPLACE_APP_PRIVATE_KEY secret.
 name: vendor
 
 on:
@@ -17,4 +17,4 @@ jobs:
     with:
       plugin-path: .
     secrets:
-      app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      app-private-key: ${{ secrets.HELMS_MARKETPLACE_APP_PRIVATE_KEY }}
