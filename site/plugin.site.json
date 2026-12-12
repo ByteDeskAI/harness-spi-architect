@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -38,7 +38,7 @@
     {
       "kind": "MCP",
       "name": "architect_analyze",
-      "summary": "Trace declared contracts to providers, consumers and tests. Inspect process calls, package imports, dynamic and type-only edges, cycles and coverage gaps."
+      "summary": "Trace declared contracts to providers, consumers and tests. Inspect process calls, package and asset imports, type-only references, dynamic loads, cycles and coverage gaps."
     },
     {
       "kind": "MCP",
@@ -170,6 +170,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.3.1",
+      "date": "2026-12-12",
+      "summary": "Distinguish inline TypeScript type imports from runtime loads and trace known asset imports without recording query strings."
+    },
     {
       "version": "0.3.0",
       "date": "2026-12-12",

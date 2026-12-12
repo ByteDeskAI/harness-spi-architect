@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { excludedPath, type Source } from './analysis-scan.mts';
 import { GoImports, type GoPackages } from './analysis-go.mts';
-import { continuesTypeDeclaration, jsImports } from './analysis-js.mts';
+import { continuesTypeDeclaration, jsImports, jsLiteral } from './analysis-js.mts';
 
 export interface Reference {
   readonly line: number;
@@ -110,6 +110,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
   let pendingType = false;
   const go = source.language === 'Go' ? new GoImports() : undefined;
   const python = source.language === 'Python';
+  const js = source.language === 'JavaScript' || source.language === 'TypeScript';
   for (const [index, raw] of lines.entries()) {
     if (!raw || raw.length > 4096) {
       if (raw.length > 4096) warnings.add('Long source lines skipped');
@@ -140,6 +141,8 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         if (go) {
           // Leave an opaque marker so an unsupported import cannot silently pass governance.
           line += /^(["`])[\w.:@~+/-]+\1$/u.test(value) ? '"' + value.slice(1, -1) + '"' : '?';
+        } else if (js) {
+          line += jsLiteral(value);
         } else {
           line += /^["'][\w:@./+-]+["']$/u.test(value) ? value : ' ';
         }
@@ -150,8 +153,8 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       line += char;
     }
     observe?.(line, index + 1);
-    if (source.language === 'JavaScript' || source.language === 'TypeScript') {
-      yield* jsImports(line, index + 1, pendingType);
+    if (js) {
+      yield* jsImports(line, index + 1, pendingType, source.language === 'TypeScript');
       if (source.language === 'TypeScript') pendingType = continuesTypeDeclaration(line, pendingType);
     } else {
       for (const specifier of go ? go.read(line, warnings) : imports(source.language, line.trim())) {
@@ -170,7 +173,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
 const jsExtensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 function unresolved(file: string): NonNullable<DependencyEdge['resolutionReason']> {
   if (excludedPath(file)) return 'excluded';
-  if (/\.(?:json|css|d\.[cm]?ts)$/iu.test(file)) return 'unsupported';
+  if (/\.(?:json|css|txt|svg|png|jpe?g|webp|woff2?|d\.[cm]?ts)$/iu.test(file)) return 'unsupported';
   return 'missing';
 }
 

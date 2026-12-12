@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T20:26:00Z"
-stale_after: "2027-06-12T20:26:00Z"
+  at: "2026-12-12T20:36:00Z"
+stale_after: "2027-06-12T20:36:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -56,6 +56,10 @@ In Studio, open Review to inspect each cycle. The `cycleReviews` field shows whe
 ## Trace a JavaScript package
 
 For JavaScript and TypeScript self references, Architect uses the nearest `package.json` and looks up literal package exports. A resolved edge retains the original `specifier` and points to an inventoried file. Either target spelling works in governance. The scanner supports direct strings and common `import`, `require`, `types`, `node` and `default` conditions. Check wildcard exports, arrays and custom conditions manually. The scanner never opens paths supplied by an export.
+
+Starting in 0.3.1, Architect also marks simple inline TypeScript type aliases and generic arguments such as `loader<typeof import("./module")>()` as type-only. The expression `const value = typeof import("./module")` still loads the module. Check nested types and multiline expressions manually.
+
+The scanner strips the recognized asset flags `?url`, `?url&inline`, `?url&no-inline` and `?raw` from literal text, image, web font, CSS and JSON imports. Use the path without the query in a governance rule. Other query strings are omitted. External assets remain package references. Relative assets outside the source inventory appear as unsupported or excluded. The scanner does not read those assets.
 
 Framework detection includes React and Preact. Integration evidence includes scoped NATS imports, browser event streams, WebSockets and language-specific filesystem operations. A generic JavaScript method named `open` cannot establish file access.
 

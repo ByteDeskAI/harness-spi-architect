@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-12
+
+- Distinguish inline TypeScript type imports from runtime loads and trace known asset imports without recording query strings.
+
 ## 0.3.0 — 2026-12-12
 
 - Trace declared contracts to provider, consumer and test sites. Review possible process calls and distinguish static cycles from dynamic or type-only imports in Studio and scan reports.

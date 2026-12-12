@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Documented inline type imports and safe asset query normalization in the [analysis guide](getting-started/analysis.md) for 0.3.1.
+
 - Added source evidence for contract bindings, possible process calls and cycle composition to the [analysis guide](getting-started/analysis.md) for 0.3.0.
 
 - Documented [contract reuse and import coverage](getting-started/analysis.md) in Architect 0.2.0, including package exports, Preact, browser streams and language-specific file access.

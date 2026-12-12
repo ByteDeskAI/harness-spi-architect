@@ -1,6 +1,6 @@
 {
   "name": "harness-spi-architect",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
   "author": {
     "name": "ryanhelms"

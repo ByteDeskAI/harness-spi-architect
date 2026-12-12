@@ -58,16 +58,34 @@ export function continuesTypeDeclaration(line: string, previous: boolean): boole
   return (typeDeclaration.test(tail) || (previous && separator < 0)) && !/\bfrom\s*["']/u.test(tail);
 }
 
-export function* jsImports(line: string, lineNumber: number, pendingType = false): Generator<Reference> {
+// Keep only known asset suffixes with flag-only queries. Arbitrary query strings never enter reports.
+export function jsLiteral(value: string): string {
+  if (/^["'][\w:@./+-]+["']$/u.test(value)) return value;
+  const asset = /^(["'])([\w@./+-]+\.(?:txt|svg|png|jpe?g|webp|woff2?|css|json))\?(?:url(?:&(?:no-)?inline)?|raw)\1$/u.exec(value);
+  return asset ? '"' + asset[2] + '"' : ' ';
+}
+
+function importType(prefix: string, suffix: string): boolean {
+  // In a value expression, even "typeof import(...)" starts a real import.
+  const start = prefix.slice(prefix.lastIndexOf(';') + 1);
+  if (/^\s*(?:export\s+)?type\s+[\w$]+(?:\s*<[^;=]+>)?\s*=\s*(?:typeof\s+)?$/u.test(start)) return true;
+  return /[\w$.)]\s*<\s*(?:typeof\s+)?$/u.test(start)
+    && /^\s*\)(?:\s*\.[\w$]+)*\s*[,>]/u.test(suffix);
+}
+
+export function* jsImports(line: string, lineNumber: number, pendingType = false, typescript = false): Generator<Reference> {
   for (const found of line.matchAll(/(?<![\w$.])(?<!\.\s*)(?:from\s*|import\s*|(require|import)\s*\(\s*)["']([^"'\s]{1,200})["']/gu)) {
     const specifier = found[2];
     if (!specifier || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
     // A literal prefix in import("./prefix" + id) is not an import target.
-    if (found[1] && !/^\s*[,)]/u.test(line.slice(found.index + found[0].length))) continue;
-    const typeOnly = !found[1] && continuesTypeDeclaration(line.slice(0, found.index), pendingType);
+    const suffix = line.slice(found.index + found[0].length);
+    if (found[1] && !/^\s*[,)]/u.test(suffix)) continue;
+    const prefix = line.slice(0, found.index);
+    const typeOnly = typescript && (found[1] ? found[1] === 'import' && importType(prefix, suffix)
+      : continuesTypeDeclaration(prefix, pendingType));
     yield {
       specifier, line: lineNumber, call: false, condition: found[1] === 'require' ? 'require' : typeOnly ? 'types' : 'import',
-      ...(found[1] === 'import' ? { dynamic: true } : {}),
+      ...(found[1] === 'import' && !typeOnly ? { dynamic: true } : {}),
     };
   }
 }
