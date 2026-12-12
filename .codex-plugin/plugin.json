@@ -1,0 +1,23 @@
+{
+  "name": "harness-spi-architect",
+  "version": "0.1.0",
+  "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
+  "author": {
+    "name": "ryanhelms",
+    "url": "https://github.com/ryanhelms/harness-spi-architect"
+  },
+  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Harness SPI Architect",
+    "shortDescription": "Map dependencies and migrate code behind verified contracts",
+    "developerName": "ryanhelms",
+    "defaultPrompt": [
+      "Map imports in this workspace and show me the top contract candidates.",
+      "Review internal and external execution boundaries before proposing changes.",
+      "Plan a reversible provider migration with conformance tests."
+    ]
+  },
+  "mcpServers": "./.mcp.json"
+}

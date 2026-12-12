@@ -1,0 +1,59 @@
+{
+  "name": "harness-spi",
+  "version": "0.9.0",
+  "private": false,
+  "type": "module",
+  "description": "Open Service Provider Interface (SPI) & HTTP-discoverable strict TypeScript IoC/DI framework, SDK, TCK, and MCP Apps Studio for AI coding harness plugins.",
+  "license": "MIT",
+  "author": "Ryan Helms",
+  "bin": {
+    "harness-spi": "./scripts/harness-spi.mts"
+  },
+  "exports": {
+    ".": "./lib/client.mts",
+    "./client": "./lib/client.mts",
+    "./types": "./lib/types.mts",
+    "./container": "./lib/container.mts",
+    "./lite": "./lib/lite.mts",
+    "./ports": "./lib/ports.mts",
+    "./provider": "./lib/provider-base.mts",
+    "./exec-pool": "./lib/exec-pool.mts",
+    "./transports": "./lib/transports.mts",
+    "./strategies": "./lib/strategies.mts",
+    "./semver": "./lib/semver.mts",
+    "./events": "./lib/events.mts",
+    "./uri": "./lib/uri-resolver.mts",
+    "./validators": "./lib/validators.mts",
+    "./catalog": "./lib/catalog-client.mts",
+    "./tck": "./lib/tck.mts",
+    "./codegen-core": "./lib/codegen-core/index.mts",
+    "./codegen": "./lib/spi-codegen/index.mts",
+    "./registry-builder": "./lib/registry-builder.mts",
+    "./signing": "./lib/signing.mts",
+    "./lockfile": "./lib/lockfile.mts",
+    "./auth": "./lib/auth-store.mts",
+    "./http": "./server/handler.mts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p studio/tsconfig.json --noEmit",
+    "build:contracts": "node scripts/generate-contracts.mts",
+    "build:catalog": "node catalog/build-catalog.mts",
+    "build:studio": "node studio/build-studio.mts",
+    "build:studio:refresh": "node studio/build-studio.mts --refresh",
+    "watch:studio": "node studio/watch-studio.mts",
+    "refresh:studio": "node studio/watch-studio.mts --refresh-only",
+    "build": "npm run build:contracts && npm run build:catalog && npm run build:studio",
+    "serve": "node scripts/harness-spi.mts serve",
+    "test": "node --test test/*.test.mts",
+    "verify": "npm run typecheck && npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.25.0",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "harness-spi-architect": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/architect.mts",
+        "mcp"
+      ]
+    }
+  }
+}

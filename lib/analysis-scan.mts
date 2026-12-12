@@ -1,0 +1,158 @@
+// Read data only. No analyzers, package managers, hooks or code from the target are run.
+import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, type Dirent } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
+import { TextDecoder } from 'node:util';
+
+export interface Source {
+  readonly path: string;
+  readonly language: string;
+  readonly text: string;
+}
+export interface Inventory {
+  readonly sources: readonly Source[];
+  readonly warnings: readonly string[];
+  readonly truncated: boolean;
+}
+interface IgnoreRule {
+  readonly base: string;
+  readonly pattern: string;
+  readonly negate: boolean;
+  readonly directory: boolean;
+}
+const extensions = new Map<string, string>([
+  ['.ts', 'TypeScript'], ['.tsx', 'TypeScript'], ['.mts', 'TypeScript'], ['.cts', 'TypeScript'],
+  ['.js', 'JavaScript'], ['.jsx', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
+  ['.py', 'Python'], ['.go', 'Go'], ['.rs', 'Rust'], ['.java', 'Java'], ['.kt', 'Kotlin'], ['.cs', 'C#'],
+]);
+const excluded = new Set([
+  '.git', '.hg', '.svn', 'node_modules', 'vendor', 'coverage', 'dist', 'out', 'target', 'build',
+  'venv', '.venv', '__pycache__', '.next', '.nuxt', '.cache', '.tox', '.yarn', '.turbo', '.wrangler',
+  '.harness-spi', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.config', '.idea', '.vscode',
+]);
+const sensitive = /(?:^|[._-])(?:env|credentials?|secrets?|private[_-]?key|id_rsa|passwords?|tokens?|api[_-]?key|pem|key|pfx|p12)(?:[._-]|$)/i;
+const maxSource = 384 * 1024;
+const maxTotal = 12 * 1024 * 1024;
+const maxSources = 2_000;
+const maxEntries = 25_000;
+const maxDepth = 20;
+const ignoreFiles = ['.gitignore', '.ignore', '.harness-spiignore'];
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+// Deliberately support path globs only, without shell expressions, brace expansion or regex evaluation.
+export function pathMatches(file: string, pattern: string): boolean {
+  // Node's shell globs normally omit dotfiles. Ignore rules and dependency
+  // rules must also match hidden paths. Disambiguate a complete ** segment.
+  if (!file.startsWith('.') && !file.includes('/.')) return posix.matchesGlob(file, pattern);
+  const path = file.split('/').map(part => '_' + part).join('/');
+  const glob = pattern.split('/').map(part => part === '**' ? part : '_' + part).join('/');
+  return posix.matchesGlob(path, glob);
+}
+export function validGlob(pattern: string): boolean {
+  return pattern.length > 0 && pattern.length <= 256 && !/[\x00-\x1f{}()\\]/u.test(pattern)
+    && !pattern.split('/').some(part => part === '.' || part === '..' || part === '')
+    && !pattern.startsWith('!') && pattern.split('**').length <= 9;
+}
+function ignored(file: string, directory: boolean, rules: readonly IgnoreRule[]): boolean {
+  for (let index = rules.length - 1; index >= 0; --index) {
+    const rule = rules[index];
+    if (!rule || (rule.directory && !directory)) continue;
+    if (pathMatches(file.slice(rule.base.length), rule.pattern)) return !rule.negate;
+  }
+  return false;
+}
+function parseIgnore(base: string, text: string): IgnoreRule[] {
+  const rules: IgnoreRule[] = [];
+  for (const line of text.split(/\r?\n/u)) {
+    if (line.startsWith('#') || !line.trim()) continue;
+    const negate = line.startsWith('!');
+    let pattern = line.slice(negate ? 1 : 0).trimEnd();
+    const directory = pattern.endsWith('/');
+    if (directory) pattern = pattern.slice(0, -1);
+    if (!pattern.includes('/')) pattern = '**/' + pattern;
+    pattern = pattern.replace(/^\//u, '');
+    if (!validGlob(pattern)) throw new Error('Unsupported ignore pattern');
+    rules.push({ base, pattern, negate, directory });
+  }
+  return rules;
+}
+function readBounded(filename: string, limit: number): string | null {
+  const fd = openSync(filename, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) return null;
+    const data = Buffer.alloc(stat.size);
+    let offset = 0;
+    while (offset < data.length) {
+      const size = readSync(fd, data, offset, data.length - offset, null);
+      if (!size) return null;
+      offset += size;
+    }
+    if (data.includes(0)) return null;
+    return decoder.decode(data);
+  } finally {
+    closeSync(fd);
+  }
+}
+export interface ScanOptions { readonly skipHidden?: boolean }
+export function inventory(root: string, options: ScanOptions = {}): Inventory {
+  const base = resolve(root);
+  if (!lstatSync(base).isDirectory()) throw new Error('Analysis requires a directory, not a symlink or file');
+  const sources: Source[] = [];
+  const warnings = new Set<string>();
+  let bytes = 0;
+  let remaining = maxEntries;
+  function walk(parent: string, inherited: readonly IgnoreRule[], depth: number): void {
+    if (depth > maxDepth || remaining <= 0) { warnings.add('Directory traversal limit reached'); return; }
+    const entries: Dirent[] = [];
+    try {
+      const handle = opendirSync(join(base, parent));
+      try {
+        while (remaining > 0) {
+          const entry = handle.readSync();
+          if (!entry) break;
+          remaining--;
+          entries.push(entry);
+        }
+      } finally { handle.closeSync(); }
+    } catch {
+      warnings.add('Unreadable directory skipped');
+      return;
+    }
+    if (!remaining) { warnings.add('Directory traversal limit reached'); return; }
+    const rules = [...inherited];
+    try {
+      for (const name of ignoreFiles) {
+        const file = entries.find(entry => entry.name === name);
+        if (!file) continue;
+        if (!file.isFile()) throw new Error('Invalid ignore file');
+        const contents = readBounded(join(base, parent, name), 64 * 1024);
+        if (contents === null) throw new Error('Unreadable ignore file');
+        rules.push(...parseIgnore(parent, contents));
+        if (rules.length > 512) throw new Error('Ignore rule limit reached');
+      }
+    } catch {
+      warnings.add('Directory skipped because ignore rules could not be evaluated safely');
+      return;
+    }
+    entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+    for (const entry of entries) {
+      const { name } = entry;
+      const file = parent + name;
+      if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink() || excluded.has(name.toLowerCase()) || sensitive.test(name)
+        || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) continue;
+      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1); continue; }
+      if (!entry.isFile() || /(?:\.min\.[cm]?js|\.d\.[cm]?ts|\.generated\.[^.]+)$/iu.test(name)) continue;
+      const language = extensions.get(posix.extname(name).toLowerCase());
+      if (!language) continue;
+      if (sources.length >= maxSources || bytes >= maxTotal) { warnings.add('Source inventory limit reached'); return; }
+      try {
+        const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
+        if (text === null) { warnings.add('Oversized, linked or binary source skipped'); continue; }
+        bytes += Buffer.byteLength(text);
+        sources.push({ path: file, language, text });
+      } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
+    }
+  }
+  walk('', [], 0);
+  return { sources, warnings: [...warnings], truncated: warnings.size > 0 };
+}

@@ -1,0 +1,15 @@
+{
+  // Cloudflare Workers Static Assets configuration for harness-spi-architect.
+  // Keep account_id out of public repos: CI injects CLOUDFLARE_ACCOUNT_ID via secrets.
+  "name": "harness-spi-architect-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "harness-spi-architect.helms.ai", "custom_domain": true }],
+  "observability": {
+    "enabled": true
+  }
+}

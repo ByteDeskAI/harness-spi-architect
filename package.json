@@ -1,0 +1,35 @@
+{
+  "name": "harness-spi-architect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs test/*.test.mts",
+    "validate": "claude plugin validate --strict .",
+    "check:rules": "node .rules/sync.mjs --check",
+    "check:precommit": "node site/scripts/check-docs-precommit.mjs",
+    "hooks:install": "npm --prefix site run hooks:install",
+    "validate:deploy": "node site/scripts/validate-deploy-config.mjs --site-dir site",
+    "validate:deploy:secrets": "node site/scripts/validate-deploy-config.mjs --site-dir site --check-secrets",
+    "setup:github": "node site/scripts/setup-github-deploy.mjs --site-dir site",
+    "site:dev": "npm --prefix site run dev",
+    "site:build": "npm --prefix site run build",
+    "site:test": "npm --prefix site run typecheck && npm --prefix site test && npm --prefix site run build",
+    "typecheck": "tsc --noEmit && tsc -p studio/tsconfig.json --noEmit",
+    "build:studio": "node studio/build.mts",
+    "verify": "npm run check:rules && npm run validate:deploy && npm run typecheck && npm run build:studio && npm test && npm run site:test"
+  },
+  "bin": {
+    "spi-architect": "scripts/architect.mts"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.25.0",
+    "typescript": "^7.0.2"
+  }
+}

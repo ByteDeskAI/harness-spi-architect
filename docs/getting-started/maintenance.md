@@ -1,0 +1,42 @@
+---
+type: Playbook
+title: "Maintain the plugin and its runtime"
+description: "Verify the pinned framework files, regenerate Studio and prepare a release through the shared template."
+status: stable
+tags: [harness-spi-architect, maintenance]
+generated:
+  by: "process:harness-spi-architect"
+  at: "2026-12-12T18:49:00Z"
+stale_after: "2027-06-12T18:49:00Z"
+---
+
+# Maintain the plugin and its runtime
+
+## Local checks
+
+Use Node.js 24 to match CI. Install developer dependencies at the root and inside `site/`. The latter requires read access to the scoped design system and documentation packages. Use an authorized package manager configuration. Never put a token in a committed file.
+
+```sh
+npm ci
+npm --prefix site ci
+node scripts/pin-runtime.mts --check
+npm run verify
+```
+
+The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
+
+## Upgrade Harness SPI
+
+`runtime.lock.json` records the upstream revision, release, file digests and executable flags. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
+
+```sh
+node scripts/pin-runtime.mts --source ../harness-spi --commit "$(git -C ../harness-spi rev-parse HEAD)"
+node scripts/pin-runtime.mts --check
+npm run verify
+```
+
+Review changes to interfaces, the tool count and policy before committing. Use `npm run build:studio` to refresh the packaged HTML from source. Keep the plugin manifests, launcher version, site metadata, changelog and examples synchronized.
+
+## Release
+
+The [website](https://harness-spi-architect.helms.ai) uses the shared Helms UI, documentation and tokens. Check the preview and run the site checks before merging. Main triggers Cloudflare asset deployment and the shared marketplace workflow. Validate the vendored copy and marketplace checks before merging the distribution update. Confirm the published version, docs endpoints and clean MCP startup. See [installation](installation.md) for validation from a host.

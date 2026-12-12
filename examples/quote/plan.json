@@ -1,0 +1,12 @@
+{
+  "name": "pricing",
+  "symbol": "quote",
+  "source": "legacy.mts",
+  "candidate": "replacement.mts",
+  "consumers": ["checkout.mts"],
+  "fixtures": [
+    {"input": {"units": 2}, "output": {"cents": 250}},
+    {"input": {"units": 0}, "output": {"cents": 0}},
+    {"input": {"units": 6}, "output": {"cents": 750}}
+  ]
+}
