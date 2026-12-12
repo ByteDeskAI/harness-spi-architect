@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.wrangler/
+.wrangler-ci.json
+site/node_modules/
+site/dist/
+site/.wrangler/
+site/.wrangler-ci.json
+site/.hallmark/
+.env
+.env.*
+.DS_Store
