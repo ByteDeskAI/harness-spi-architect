@@ -39,6 +39,9 @@ interface Design {
 }
 interface Assessment {
   readonly declarations: Analysis['declarations'];
+  readonly contractSites: Analysis['contractSites'];
+  readonly cycleReviews: Analysis['cycleReviews'];
+  readonly processCalls: Analysis['processCalls'];
   readonly unresolved: Analysis['unresolved'];
   readonly fileCount: number;
   readonly dependencyCount: number;
@@ -99,6 +102,9 @@ function rule(value: unknown): DependencyRule {
 function assess(scan: Analysis): Assessment {
   return {
     declarations: scan.declarations,
+    contractSites: scan.contractSites,
+    cycleReviews: scan.cycleReviews,
+    processCalls: scan.processCalls,
     unresolved: scan.unresolved,
     fileCount: scan.files.length,
     dependencyCount: scan.edges.length,

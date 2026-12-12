@@ -1,5 +1,6 @@
 import { productionFile, rank } from './analysis-rank.mts';
 import { parseDeclarations, type Declarations } from './declarations.mts';
+import { ContractEvidence, type ContractSite } from './contract-evidence.mts';
 import { inventory, pathMatches, validGlob, type ScanOptions } from './analysis-scan.mts';
 import { GoPackages, goPackagePath } from './analysis-go.mts';
 import { dependency, framework, integration, references, type DependencyEdge, type IntegrationType } from './analysis-languages.mts';
@@ -22,8 +23,17 @@ export interface Coverage {
   readonly unsupported: number;
   readonly missing: number;
 }
+export interface CycleReview {
+  readonly members: readonly string[];
+  readonly containsStaticCycle: boolean;
+  readonly dynamicImports: readonly Evidence[];
+  readonly typeImports: readonly Evidence[];
+}
 export interface Analysis {
   readonly declarations: Declarations | null;
+  readonly contractSites: readonly ContractSite[];
+  readonly processCalls: readonly Evidence[];
+  readonly cycleReviews: readonly CycleReview[];
   readonly unresolved: Coverage;
   readonly languages: readonly string[];
   readonly frameworks: readonly string[];
@@ -90,6 +100,28 @@ function cycleGroups(edges: readonly DependencyEdge[]): string[][] {
   return groups;
 }
 
+function reviewCycles(edges: readonly DependencyEdge[], cycles: readonly string[][]): CycleReview[] {
+  if (!cycles.length) return [];
+  const membership = new Map<string, number>();
+  cycles.forEach((group, index) => group.forEach(path => membership.set(path, index)));
+  const dynamic = cycles.map((): Evidence[] => []);
+  const types = cycles.map((): Evidence[] => []);
+  for (const edge of edges) {
+    if (!(edge.dynamic || edge.typeOnly) || edge.kind !== 'local') continue;
+    const source = membership.get(graphSource(edge.from));
+    if (source !== undefined && source === membership.get(edge.to)) {
+      const target = edge.dynamic ? dynamic : types;
+      target[source]?.push({ file: edge.from, line: edge.line, symbol: edge.to });
+    }
+  }
+  // A component can contain both a purely static cycle and another loop with a lazy edge.
+  const fixed = new Set(cycleGroups(edges.filter(edge => !edge.dynamic && !edge.typeOnly)).flat());
+  return cycles.map((members, index) => ({
+    members, containsStaticCycle: members.some(file => fixed.has(file)),
+    dynamicImports: dynamic[index] ?? [], typeImports: types[index] ?? [],
+  }));
+}
+
 function render(edges: readonly DependencyEdge[], integrations: readonly Integration[], cycles: readonly string[][]): Diagrams {
   const nodes = new Map<string, string>();
   const definitions = ['flowchart LR'];
@@ -114,7 +146,9 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
   const ordered = edges.map(edge => ({ edge, order: priority(edge) })).sort((a, b) => a.order - b.order);
   for (const { edge } of ordered) {
     if (links.size >= 80) break;
-    links.add('  ' + node(graphSource(edge.from)) + (edge.kind === 'local' ? ' --> ' : ' -.-> ') + node(edge.to, edge.kind));
+    const arrow = edge.kind === 'local' ? ' -->' : ' -.->';
+    const label = edge.dynamic ? '|dynamic| ' : edge.typeOnly ? '|type only| ' : ' ';
+    links.add('  ' + node(graphSource(edge.from)) + arrow + label + node(edge.to, edge.kind));
   }
   if (!links.size) node('No import edges detected');
   const context = ['flowchart LR', '  app["Application"]'];
@@ -132,6 +166,8 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   let declarations: Declarations | null = null;
   try { declarations = parseDeclarations(snapshot.capabilitiesText); }
   catch { warnings.add('Invalid capabilities.json. Unable to inspect contract declarations'); }
+  const sites = new ContractEvidence(declarations);
+  const processCalls: Evidence[] = [];
   const unresolved = { excluded: 0, unsupported: 0, missing: 0 };
   const languages = new Set<string>();
   const frameworks = new Set<string>();
@@ -143,7 +179,8 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
     const lines = source.text.split(/\r?\n/u);
     languages.add(source.language);
     files.push({ path: source.path, language: source.language, lines: lines.length - (lines.at(-1) === '' ? 1 : 0) });
-    for (const ref of references(source, lines, warnings)) {
+    const observe = (line: string, number: number): void => sites.observe(source.path, line, number);
+    for (const ref of references(source, lines, warnings, observe)) {
       if (evidence.length >= 10_000) { warnings.add('Reference limit reached'); break; }
       const location: Evidence = { file: source.path, line: ref.line, symbol: ref.specifier };
       evidence.push(location);
@@ -162,6 +199,7 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
       }
       const match = integration(ref);
       if (!match) continue;
+      if (match.kind === 'process' && ref.call) processCalls.push(location);
       const signal = signals.get(match.kind) ?? { ...match, evidence: [] };
       signal.evidence.push(location);
       signals.set(match.kind, signal);
@@ -170,10 +208,13 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   // Test imports remain visible to inspection and governance, outside the production package graph.
   const graph = edges.filter(edge => !edge.from.endsWith('.go') || goPackagePath(edge.from) !== undefined);
   const cycles = cycleGroups(graph);
+  const cycleReviews = reviewCycles(graph, cycles);
+  const contractSites = sites.list();
   const integrations = [...signals.values()];
   return {
     languages: [...languages].sort(), frameworks: [...frameworks].sort(), files, edges, cycles, integrations,
-    declarations, unresolved, recommendations: rank({ declarations, integrations, edges: graph, cycles }),
+    declarations, contractSites, cycleReviews, processCalls, unresolved,
+    recommendations: rank({ declarations, integrations, edges: graph, cycleReviews }),
     diagrams: render(edges, integrations, cycles),
     evidence, warnings: [...warnings], truncated: warnings.size > 0,
   };

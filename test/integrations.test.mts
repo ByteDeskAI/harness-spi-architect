@@ -70,3 +70,34 @@ test('NATS module and scoped SDK imports are messaging evidence only for matchin
   assert.deepEqual(signals('Go', ['import "github.com/nats-io/nats.go"', 'import "github.com/nats-io/natsXgo"']),
     [{ kind: 'messaging', label: 'github.com/nats-io/nats.go', line: 1 }]);
 });
+
+test('Node process evidence distinguishes direct calls from imports and discards call arguments', () => {
+  for (const language of ['JavaScript', 'TypeScript']) {
+    const result = signals(language, [
+      'import { spawn, spawnSync, execFile, execFileSync } from "node:child_process";',
+      'spawn("hidden", args);', 'spawnSync("hidden");', 'execFile(program, callback);', 'execFileSync(program);',
+      'obj.spawn("hidden");', 'obj?.execFileSync("hidden");', 'obj . spawnSync("hidden");',
+      'function execFile(program) {}', 'class Runner { spawn(cmd) {} }', 'async spawnSync(args) {}',
+      '// spawn("hidden");', 'const label = "spawnSync(hidden)";', 'mockexecFile(program);',
+      'exec.Command("hidden");',
+    ]);
+    assert.deepEqual(result.map(item => [item.label, item.line]), [
+      ['node:child_process', 1], ['spawn', 2], ['spawnSync', 3], ['execFile', 4], ['execFileSync', 5],
+    ]);
+    assert.ok(result.every(item => item.kind === 'process'));
+    assert.doesNotMatch(JSON.stringify(result), /hidden|program|args|callback/u);
+  }
+});
+
+test('Go process evidence records only exec commands and their lines', () => {
+  const result = signals('Go', [
+    'import "os/exec"', 'cmd := exec.Command("hidden", args...)', 'other := exec.CommandContext(ctx, program)',
+    'runner.exec.Command("hidden")', 'spawn("hidden")', '/* exec.Command("hidden") */',
+    'const note = `exec.CommandContext(hidden)`',
+  ]);
+  assert.deepEqual(result, [
+    { kind: 'process', label: 'os/exec', line: 1 },
+    { kind: 'process', label: 'exec.Command', line: 2 },
+    { kind: 'process', label: 'exec.CommandContext', line: 3 },
+  ]);
+});

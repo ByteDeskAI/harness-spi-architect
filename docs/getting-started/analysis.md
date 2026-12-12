@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T20:17:00Z"
-stale_after: "2027-06-12T20:17:00Z"
+  at: "2026-12-12T20:26:00Z"
+stale_after: "2027-06-12T20:26:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -50,6 +50,8 @@ The scanner resolves the JavaScript extension to the TypeScript source when ther
 | Integration | Confirm a likely boundary such as HTTP, database access or process execution. An import alone cannot establish runtime behavior. |
 
 The dependency diagram shows up to 80 distinct edges, prioritizing cycle paths and local application imports. Solid arrows indicate resolved local imports. Dashed arrows indicate external or unresolved imports. The context diagram groups integrations around the application. Use the edge list for the complete set of reported dependencies.
+
+In Studio, open Review to inspect each cycle. The `cycleReviews` field shows whether the group still contains a cycle after removing literal JavaScript and TypeScript `import()` calls and explicit TypeScript `import type` or `export type` declarations. These edges carry `dynamic` or `typeOnly` markers in the map. Governance still checks both kinds. A group can contain both static and dynamic loops. Inspect conditional calls and mixed declarations manually before predicting runtime behavior.
 
 ## Trace a JavaScript package
 
@@ -105,6 +107,14 @@ node scripts/architect.mts plan --input examples/quote/plan.json --root examples
 ```
 
 Try the [boundary lab](https://harness-spi-architect.helms.ai/boundaries) to compare internal dispatch with a host-supplied isolated transport. The lab uses simulated data.
+
+## Trace a declaration to code
+
+Open Contracts in Studio and expand Source evidence for a declared channel. In `analyze`, `assess` and the assessment in `design`, use `contractSites` to find matching identifiers, provider construction, operation registrations, consumer calls, event literals and test references. Review a provider and one of its handlers together. Confirm that the consumer requests the same operation and that a test covers its failure behavior.
+
+The scanner samples up to 12 locations per channel and kind, with at most 768 locations overall. It recognizes selected literal registrations and events that map uniquely to a declared channel in the pinned catalog. Go evidence can also use unambiguous package constants, with up to 512 names and 1,024 references. Indirect or aliased calls may be absent. A test reference cannot establish conformance. An event literal may only be a hint to retrieve data.
+
+Open Boundaries to inspect `processCalls`. These are possible Node process launches such as `spawnSync` and Go calls such as `exec.CommandContext`. The scanner records the function label and location only. Confirm the target, identity, fallback behavior and permissions at the call site. A matching function name alone cannot prove that a process ran.
 
 ## Prevent direct imports from returning
 

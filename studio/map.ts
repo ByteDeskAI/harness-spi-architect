@@ -1,6 +1,10 @@
 import { button, disclosure, el, list, section } from './components.ts';
 import { dependencyGraph, type Edge, type Neighbourhood, type Snapshot } from './model.ts';
 
+function qualifier(edge: Edge): string {
+  return edge.dynamic ? 'dynamic · ' : edge.typeOnly ? 'type only · ' : '';
+}
+
 export function dependencyMap(report: Snapshot, selected?: string): HTMLElement {
   const graph = dependencyGraph(report);
   const subject = graph.size > report.files.length ? 'file or Go package' : 'file';
@@ -61,7 +65,7 @@ export function dependencyMap(report: Snapshot, selected?: string): HTMLElement 
       incoming.append(el('h3', 'label', 'Go package'), endpoint(node.packagePath, 'local', 'View package imports and callers'));
     } else {
       incoming.append(el('h3', 'label', 'Imported by · ' + node.incoming.length),
-        list(node.incoming, e => endpoint(e.from, 'local', 'Line ' + e.line), 'No callers found', 5));
+        list(node.incoming, e => endpoint(e.from, 'local', qualifier(e) + 'Line ' + e.line), 'No callers found', 5));
     }
     if (node.kind === 'package') {
       center.append(el('span', 'label', 'Go package'), el('strong', '', path),
@@ -72,7 +76,7 @@ export function dependencyMap(report: Snapshot, selected?: string): HTMLElement 
         el('small', '', node.file.language + ' · ' + node.file.lines + ' lines'));
     }
     outgoing.append(el('h3', 'label', 'Imports · ' + node.outgoing.length),
-      list(node.outgoing, e => endpoint(e.to, e.kind, e.kind + ' · ' +
+      list(node.outgoing, e => endpoint(e.to, e.kind, e.kind + ' · ' + qualifier(e) +
         (node.kind === 'package' ? e.from + ':' : 'line ') + e.line), 'No imports found', 5));
     flow.append(incoming, center, outgoing);
     content.replaceChildren(flow);

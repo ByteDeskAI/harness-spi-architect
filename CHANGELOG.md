@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-12
+
+- Trace declared contracts to provider, consumer and test sites. Review possible process calls and distinguish static cycles from dynamic or type-only imports in Studio and scan reports.
+
 ## 0.2.0 — 2026-12-12
 
 - Prioritize declared SPI contracts, resolve JavaScript package self references, explain coverage gaps and rank boundaries using cycles, coupling and integration evidence.

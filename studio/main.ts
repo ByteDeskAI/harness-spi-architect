@@ -44,6 +44,16 @@ function render(report: Snapshot): void {
       item.append(title, el('code', '', c.id), el('p', '', c.rationale));
       if (c.evidence.some(e => e.file === 'capabilities.json')) {
         item.append(references(c.evidence, openFile));
+        const sites = report.contractSites?.filter(site => site.contract === c.id) ?? [];
+        if (sites.length) {
+          const detail = el('div');
+          detail.append(el('p', 'caption', 'These source matches cannot confirm a live binding or a passing test.'));
+          for (const kind of ['provider', 'registration', 'consumer', 'event', 'test', 'identifier']) {
+            const matches = sites.filter(site => site.kind === kind);
+            if (matches.length) detail.append(el('h3', 'label', kind), references(matches, openFile));
+          }
+          item.append(disclosure('Source evidence · ' + sites.length, detail));
+        }
         return item;
       }
       const steps = el('ol');
@@ -71,7 +81,11 @@ function render(report: Snapshot): void {
       note.append(el('h3', '', name), el('p', '', text));
       guide.append(note);
     }
-    body.append(guide, el('h3', 'label', 'Detected integrations'));
+    body.append(guide);
+    if (report.processCalls?.length) {
+      body.append(disclosure('Possible process calls · ' + report.processCalls.length, references(report.processCalls, openFile)));
+    }
+    body.append(el('h3', 'label', 'Detected integrations'));
     body.append(list(report.integrations, i => {
       const item = el('article');
       item.append(el('span', 'label', i.kind), el('h3', '', i.name), references(i.evidence, openFile));
@@ -88,7 +102,12 @@ function render(report: Snapshot): void {
     const unknown = report.edges.filter(edge => edge.kind === 'unresolved');
     body.append(el('h3', 'label', 'Cycles · ' + report.cycles.length), list(report.cycles, cycle => {
       const item = el('article');
+      const group = report.cycleReviews?.find(r => r.members[0] === cycle[0]);
+      if (group) item.append(el('h3', 'label', group.containsStaticCycle ? 'Includes a static cycle'
+        : group.typeImports.length ? 'Check type-only imports' : 'Requires dynamic imports'));
       for (const path of cycle) item.append(button(path, () => openFile(path), 'reference'));
+      if (group?.dynamicImports.length) item.append(disclosure('Dynamic imports', references(group.dynamicImports, openFile)));
+      if (group?.typeImports.length) item.append(disclosure('Type-only imports', references(group.typeImports, openFile)));
       return item;
     }, 'No cycles detected in resolved imports.'));
     body.append(el('h3', 'label', 'Unresolved · ' + unknown.length),

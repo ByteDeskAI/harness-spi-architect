@@ -50,11 +50,24 @@ export function parseJsPackage(dir: string, text: string): JsPackage | undefined
   return { name, exports: entries };
 }
 
-export function* jsImports(line: string, lineNumber: number): Generator<Reference> {
-  for (const found of line.matchAll(/(?:\bfrom\s*|\bimport\s*|\b(require|import)\s*\(\s*)["']([^"'\s]{1,200})["']/gu)) {
+const typeDeclaration = /^\s*(?:(?:import|export)\s+type\s*[{*]|import\s+type\s+[\w$]+)/u;
+
+export function continuesTypeDeclaration(line: string, previous: boolean): boolean {
+  const separator = line.lastIndexOf(';');
+  const tail = line.slice(separator + 1);
+  return (typeDeclaration.test(tail) || (previous && separator < 0)) && !/\bfrom\s*["']/u.test(tail);
+}
+
+export function* jsImports(line: string, lineNumber: number, pendingType = false): Generator<Reference> {
+  for (const found of line.matchAll(/(?<![\w$.])(?<!\.\s*)(?:from\s*|import\s*|(require|import)\s*\(\s*)["']([^"'\s]{1,200})["']/gu)) {
     const specifier = found[2];
     if (!specifier || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
-    const typeOnly = !found[1] && /(?:^|;)\s*(?:import|export)\s+type\s[^;]*$/u.test(line.slice(0, found.index));
-    yield { specifier, line: lineNumber, call: false, condition: found[1] === 'require' ? 'require' : typeOnly ? 'types' : 'import' };
+    // A literal prefix in import("./prefix" + id) is not an import target.
+    if (found[1] && !/^\s*[,)]/u.test(line.slice(found.index + found[0].length))) continue;
+    const typeOnly = !found[1] && continuesTypeDeclaration(line.slice(0, found.index), pendingType);
+    yield {
+      specifier, line: lineNumber, call: false, condition: found[1] === 'require' ? 'require' : typeOnly ? 'types' : 'import',
+      ...(found[1] === 'import' ? { dynamic: true } : {}),
+    };
   }
 }

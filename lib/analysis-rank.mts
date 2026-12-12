@@ -3,13 +3,13 @@ import { CONTRACTS } from '../runtime/catalog/src/contracts.mts';
 import { contractVersionMatchesChannel, satisfiesSemver } from '../runtime/lib/semver.mts';
 import { goPackagePath } from './analysis-go.mts';
 import type { Declarations } from './declarations.mts';
-import type { ContractCandidate, DependencyEdge, Evidence, Integration } from './analysis.mts';
+import type { ContractCandidate, CycleReview, DependencyEdge, Evidence, Integration } from './analysis.mts';
 
 interface RankingInput {
   readonly declarations: Declarations | null;
   readonly integrations: readonly Integration[];
   readonly edges: readonly DependencyEdge[];
-  readonly cycles: readonly (readonly string[])[];
+  readonly cycleReviews: readonly CycleReview[];
 }
 
 const guarded = new Set(['http', 'network', 'process', 'filesystem']);
@@ -90,10 +90,11 @@ interface Target {
   readonly go: boolean;
 }
 
-export function rank({ declarations, integrations, edges, cycles }: RankingInput): ContractCandidate[] {
+export function rank({ declarations, integrations, edges, cycleReviews }: RankingInput): ContractCandidate[] {
   const results = declaredCandidates(declarations);
   results.push(...integrationCandidates(integrations, new Set(results.map(item => item.id))));
-  const cyclic = new Set(cycles.flat());
+  const cycles = new Map<string, CycleReview>();
+  for (const review of cycleReviews) for (const path of review.members) cycles.set(path, review);
   const risks = new Map<string, Set<string>>();
   for (const signal of integrations) {
     if (!guarded.has(signal.kind)) continue;
@@ -124,15 +125,18 @@ export function rank({ declarations, integrations, edges, cycles }: RankingInput
     const breadth = new Set([...callers.keys()].map(source => posix.dirname(source))).size;
     const coupling = Math.min(23, Math.ceil(5 * Math.log2(callers.size + 1))) + Math.min(8, 2 * (breadth - 1));
     const signals = operations.length ? ' Inspect ' + operations.join(', ') + ' access at this boundary.' : '';
-    const action = cyclic.has(file) ? 'Review the cycle and isolate a stable interface before changing callers.'
-      : 'Check whether the shared implementation already exposes an appropriate interface.';
+    const cycle = cycles.get(file);
+    const action = !cycle ? 'Check whether the shared implementation already exposes an appropriate interface.'
+      : cycle.containsStaticCycle ? 'Trace the static cycle and isolate a stable interface before changing callers.'
+      : cycle.typeImports.length ? 'Check the type-only edges before inferring a runtime cycle.'
+      : 'This cycle depends on dynamic imports. Check when they run before changing the boundary.';
     const label = go ? 'Go package' : 'file';
     const count = callers.size + ' importing ' + label + (callers.size === 1 ? '' : 's');
-    const group = cycles.find(component => component.includes(file));
+    const group = cycle?.members;
     const examples = [...callers].sort(([a], [b]) => Number(group?.includes(b) ?? false) - Number(group?.includes(a) ?? false));
     results.push({
       id, title: file, action: 'review',
-      score: Math.min(95, 45 + coupling + Math.min(12, operations.length * 6) + (cyclic.has(file) ? 28 : 0)),
+      score: Math.min(95, 45 + coupling + Math.min(12, operations.length * 6) + (cycle?.containsStaticCycle ? 28 : cycle ? 18 : 0)),
       rationale: count + '. ' + action + signals,
       evidence: examples.slice(0, 8).map(([, item]) => item),
     });

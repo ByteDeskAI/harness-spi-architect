@@ -1,12 +1,13 @@
 import { posix } from 'node:path';
 import { excludedPath, type Source } from './analysis-scan.mts';
 import { GoImports, type GoPackages } from './analysis-go.mts';
-import { jsImports } from './analysis-js.mts';
+import { continuesTypeDeclaration, jsImports } from './analysis-js.mts';
 
 export interface Reference {
   readonly line: number;
   readonly specifier: string;
   readonly call: boolean;
+  readonly dynamic?: boolean;
   readonly condition?: 'import' | 'require' | 'types';
 }
 export interface DependencyEdge {
@@ -14,6 +15,8 @@ export interface DependencyEdge {
   readonly to: string;
   readonly line: number;
   readonly kind: 'local' | 'external' | 'unresolved';
+  readonly dynamic?: boolean;
+  readonly typeOnly?: boolean;
   /** Original import for a Go package or JavaScript package self reference. */
   readonly specifier?: string;
   readonly resolutionReason?: 'excluded' | 'unsupported' | 'missing';
@@ -44,7 +47,14 @@ const services: readonly [RegExp, string, string][] = [
 // A call signal is a fixed label, never a source expression or its arguments.
 type CallPattern = readonly [pattern: RegExp, label: string, kind: string, title: string, languages?: readonly string[]];
 const browser = ['JavaScript', 'TypeScript'];
+const nodeProcessCalls = ['spawnSync', 'spawn', 'execFileSync', 'execFile'].map((name): CallPattern => [
+  new RegExp(String.raw`(?<![\w$.])(?<!\.\s*)(?<!\b(?:function|async|static|new)\s+)${name}\s*\((?![^()]*\)\s*\{)`, 'u'),
+  name, 'process', 'Process execution', browser,
+]);
 const calls: readonly CallPattern[] = [
+  ...nodeProcessCalls,
+  [/(?<![\w.])(?<!\.\s*)exec\.Command\s*\(/u, 'exec.Command', 'process', 'Process execution', ['Go']],
+  [/(?<![\w.])(?<!\.\s*)exec\.CommandContext\s*\(/u, 'exec.CommandContext', 'process', 'Process execution', ['Go']],
   [/(?<![\w$.])(?<!\.\s*)(?<!\b(?:function|async|static)\s+)(?:(?:window|globalThis|self)\.)?fetch\s*\(/u,
     'fetch', 'http', 'HTTP client', browser],
   [/\bnew\s+(?:(?:window|globalThis|self)\.)?WebSocket\s*\(/u, 'WebSocket', 'network', 'Network transport', browser],
@@ -94,8 +104,10 @@ function* imports(language: string, line: string): Generator<string> {
 }
 // A narrow source inventory. Strip comments and quoted literals before looking for calls.
 // Module names are retained, never the arguments passed to operations.
-export function* references(source: Source, lines: readonly string[], warnings: Set<string>): Generator<Reference> {
+export function* references(source: Source, lines: readonly string[], warnings: Set<string>,
+  observe?: (line: string, number: number) => void): Generator<Reference> {
   let block = '';
+  let pendingType = false;
   const go = source.language === 'Go' ? new GoImports() : undefined;
   const python = source.language === 'Python';
   for (const [index, raw] of lines.entries()) {
@@ -127,7 +139,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         const value = raw.slice(first, i + 1);
         if (go) {
           // Leave an opaque marker so an unsupported import cannot silently pass governance.
-          line += /^(["`])[\w.~+/-]+\1$/u.test(value) ? '"' + value.slice(1, -1) + '"' : '?';
+          line += /^(["`])[\w.:@~+/-]+\1$/u.test(value) ? '"' + value.slice(1, -1) + '"' : '?';
         } else {
           line += /^["'][\w:@./+-]+["']$/u.test(value) ? value : ' ';
         }
@@ -137,8 +149,10 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       bare += char;
       line += char;
     }
+    observe?.(line, index + 1);
     if (source.language === 'JavaScript' || source.language === 'TypeScript') {
-      yield* jsImports(line, index + 1);
+      yield* jsImports(line, index + 1, pendingType);
+      if (source.language === 'TypeScript') pendingType = continuesTypeDeclaration(line, pendingType);
     } else {
       for (const specifier of go ? go.read(line, warnings) : imports(source.language, line.trim())) {
         if (specifier.length > 200 || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
@@ -161,6 +175,12 @@ function unresolved(file: string): NonNullable<DependencyEdge['resolutionReason'
 }
 
 export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
+  const edge = resolveDependency(source, ref, paths, packages);
+  if (source.language === 'TypeScript' && ref.condition === 'types') return { ...edge, typeOnly: true };
+  return ref.dynamic ? { ...edge, dynamic: true } : edge;
+}
+
+function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
   if (source.language === 'Go') {
     const edge = packages.resolve(source, ref);
     if (edge.kind !== 'unresolved') return edge;

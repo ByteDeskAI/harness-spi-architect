@@ -19,6 +19,22 @@ test('Studio accepts a real analysis and rejects malformed view models', () => {
   assert.equal(isSnapshot(null), false);
 });
 
+test('Studio accepts earlier reports and validates optional boundary and cycle evidence', () => {
+  const sample = analyze(import.meta.dirname);
+  const e = { file: 'app.js', line: 3, symbol: 'send' };
+  const review = { members: ['app.js'], containsStaticCycle: false, dynamicImports: [e], typeImports: [] };
+  const site = { ...e, kind: 'registration', contract: 'agent-messaging@1' };
+  const edge = { from: e.file, to: e.file, line: 3, kind: 'local', dynamic: true };
+  const data = { ...sample, contractSites: [site], processCalls: [e], cycleReviews: [review], edges: [edge] };
+  assert.ok(isSnapshot(data));
+  assert.ok(isSnapshot({ ...sample, contractSites: undefined, processCalls: undefined, cycleReviews: undefined }));
+  assert.equal(isSnapshot({ ...data, contractSites: [{ ...site, kind: 'unknown' }] }), false);
+  assert.equal(isSnapshot({ ...data, processCalls: [{ ...e, symbol: {} }] }), false);
+  assert.equal(isSnapshot({ ...data, cycleReviews: [{ ...review, dynamicImports: [null] }] }), false);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, dynamic: 'true' }] }), false);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, typeOnly: 1 }] }), false);
+});
+
 test('Studio can focus Go package cycles and navigate to the importing files', () => {
   const files = ['main.go', 'pkg/api.go', 'pkg/client.go', 'pkg/api_test.go', 'pkg/.hidden.go', 'pkg/_ignored.go']
     .map(path => ({ path, language: 'Go', lines: 12 }));

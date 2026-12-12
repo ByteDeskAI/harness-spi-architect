@@ -53,6 +53,31 @@ test('analyzes source without execution and ranks contract opportunities using i
   assert.equal(existsSync(join(root, '.harness-spi')), false);
 });
 
+test('separates static subcycles from dynamic and type-only cycles without hiding edges from governance', t => {
+  const { root, write } = project(t);
+  write('a.js', 'import "./b";\nimport("./c");');
+  write('b.js', 'import "./a";');
+  write('c.js', 'import "./b";');
+  write('d.js', 'import("./e");');
+  write('e.js', 'import "./d";');
+  write('f.ts', 'import type { T } from "./g";');
+  write('g.ts', 'import "./f";');
+  const result = analyze(root);
+  assert.deepEqual([...result.cycleReviews].sort((a, b) => a.members.join().localeCompare(b.members.join())), [
+    { members: ['a.js', 'b.js', 'c.js'], containsStaticCycle: true,
+      dynamicImports: [{ file: 'a.js', line: 2, symbol: 'c.js' }], typeImports: [] },
+    { members: ['d.js', 'e.js'], containsStaticCycle: false,
+      dynamicImports: [{ file: 'd.js', line: 1, symbol: 'e.js' }], typeImports: [] },
+    { members: ['f.ts', 'g.ts'], containsStaticCycle: false,
+      dynamicImports: [], typeImports: [{ file: 'f.ts', line: 1, symbol: 'g.ts' }] },
+  ]);
+  assert.match(result.diagrams.dependencies, /-->\|dynamic\|/u);
+  assert.match(result.diagrams.dependencies, /-->\|type only\|/u);
+  assert.match(result.recommendations.find(c => c.title === 'g.ts')?.rationale ?? '', /type-only/u);
+  assert.match(result.recommendations.find(c => c.title === 'd.js')?.rationale ?? '', /dynamic/u);
+  assert.equal(checkGovernance(result, [{ from: 'f.ts', to: 'g.ts' }]).violations.length, 1);
+});
+
 test('attributes forbidden local and package imports without confusing unresolved paths with installed modules', t => {
   const { root, write } = project(t);
   write('core/handler.mts', 'import "../external/index.mjs";\nimport "./missing";\nimport "node:fs";');

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { analyze, checkGovernance } from '../lib/analysis.mts';
 import { inventory } from '../lib/analysis-scan.mts';
+import { references } from '../lib/analysis-languages.mts';
 
 interface Fixture {
   readonly root: string;
@@ -52,11 +53,91 @@ test('resolves literal self exports by condition, retaining the original import 
     [4, 'src/lib.ts', '@team/app/lib'], [5, 'src/extra.ts', '@team/app/extra'],
   ]);
   assert.equal(report.edges[5]?.kind, 'external');
+  assert.deepEqual(report.edges.filter(edge => edge.typeOnly).map(edge => edge.line), [1]);
+  assert.deepEqual(report.edges.filter(edge => edge.dynamic).map(edge => edge.line), [2]);
   assert.equal(report.truncated, false);
   for (const to of ['@team/app/lib', 'src/lib.ts']) {
     const result = checkGovernance(report, [{ from: 'test/**', to }]);
     assert.deepEqual(result.violations.map(edge => edge.line), [4]);
   }
+});
+
+test('explicit TypeScript type imports and exports stay distinct from runtime and mixed imports', t => {
+  const { root, write } = project(t);
+  write('models.ts', 'export interface Item {}');
+  write('consumer.ts', [
+    'import type { Item } from "./models";',
+    'export type * from "./models";',
+    'import type {',
+    '  Shape,',
+    '} from "external";',
+    'import { type Item, useItem } from "./models";',
+    'import type from "./models";',
+    'export type Alias = Item;',
+    'import "./models";',
+    'import { useItem } from "./models"; export type { Item } from "./models";',
+  ].join('\n'));
+  const report = analyze(root);
+  assert.deepEqual(report.edges.filter(edge => edge.typeOnly).map(edge => edge.line), [1, 2, 5, 10]);
+  assert.deepEqual(report.edges.filter(edge => !('typeOnly' in edge)).map(edge => edge.line), [6, 7, 9, 10]);
+  assert.ok(report.edges.every(edge => !edge.dynamic));
+  assert.equal(checkGovernance(report, [{ from: 'consumer.ts', to: 'models.ts' }]).violations[0]?.typeOnly, true);
+});
+
+test('literal dynamic imports retain cycles and line evidence without changing static edge shapes', t => {
+  const { root, write } = project(t);
+  write('a.ts', [
+    'export * from "./b";',
+    'const local = require("./b");',
+    'const optional = await import ( /* loader */ "./b" );',
+    'const remote = import("other", { with: { type: "json" } });',
+    'const missing = import("./lost");',
+    'const computed = import("./prefix" + id);',
+    'const note = "import(\'decoy\')";',
+    'adapter.import("not-a-module");',
+    '/* await import("comment") */',
+  ].join('\n'));
+  write('b.ts', 'export const load = () => import("./a");');
+  const report = analyze(root);
+  assert.deepEqual(report.cycles, [['a.ts', 'b.ts']]);
+  assert.equal(report.cycleReviews[0]?.containsStaticCycle, false);
+  assert.deepEqual(report.cycleReviews[0]?.dynamicImports.map(item => item.line), [3, 1]);
+  assert.ok(report.diagrams.dependencies.includes('-->|dynamic|'));
+  assert.deepEqual(report.edges.map(edge => [edge.to, edge.line, edge.dynamic]), [
+    ['b.ts', 1, undefined], ['b.ts', 2, undefined], ['b.ts', 3, true],
+    ['other', 4, true], ['./lost', 5, true], ['a.ts', 1, true],
+  ]);
+  assert.ok(report.edges.every(edge => !('dynamic' in edge) || edge.dynamic === true));
+  assert.equal(checkGovernance(report, [{ from: 'b.ts', to: 'a.ts' }]).violations[0]?.dynamic, true);
+});
+
+test('process call sites are distinct from imports without retaining argument values', t => {
+  const { root, write } = project(t);
+  write('child.mjs', 'import { spawn } from "node:child_process";\nspawn("private-command", ["hidden"]);');
+  write('main.go', 'package main\nimport "os/exec"\nfunc run() { exec.CommandContext(ctx, "hidden") }');
+  const report = analyze(root);
+  assert.deepEqual(report.processCalls, [
+    { file: 'child.mjs', line: 2, symbol: 'spawn' },
+    { file: 'main.go', line: 3, symbol: 'exec.CommandContext' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(report), /private-command|hidden/u);
+});
+
+test('the line observer sees safe contract literals and preserves original line numbers', () => {
+  const lines = [
+    '/* hidden contract "decoy@1" */',
+    '',
+    'const name = "example@1" // hidden annotation',
+    'const note = "hidden phrase!"',
+    'const alias = `@example/demo@0.1`',
+  ];
+  const clean = new Map<number, string>();
+  const source = { path: 'defs.go', language: 'Go', text: lines.join('\n') };
+  const refs = [...references(source, lines, new Set(), (line, number) => clean.set(number, line))];
+  assert.deepEqual(refs, []);
+  assert.equal(clean.get(3)?.trim(), 'const name = "example@1"');
+  assert.equal(clean.get(5), 'const alias = "@example/demo@0.1"');
+  assert.doesNotMatch([...clean.values()].join('\n'), /hidden|decoy/u);
 });
 
 test('the nearest package interrupts inherited self references even if anonymous or malformed', t => {

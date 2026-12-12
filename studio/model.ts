@@ -1,10 +1,14 @@
 import { goPackagePath } from '../lib/analysis-go.mts';
+import type { ContractSite } from '../lib/contract-evidence.mts';
+import type { CycleReview } from '../lib/analysis.mts';
 
 // Validate the projection consumed by the view at both JSON and MCP boundaries.
 export interface FileInfo { path: string; language: string; lines: number }
 export interface Edge {
   from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string;
   resolutionReason?: 'excluded' | 'unsupported' | 'missing';
+  dynamic?: boolean;
+  typeOnly?: boolean;
 }
 export interface Evidence { file: string; line: number; symbol: string }
 interface Integration { name: string; kind: string; evidence: Evidence[] }
@@ -13,6 +17,9 @@ interface Candidate {
   action?: 'reuse' | 'review' | 'propose';
 }
 export interface Snapshot {
+  contractSites?: readonly ContractSite[];
+  processCalls?: readonly Evidence[];
+  cycleReviews?: readonly CycleReview[];
   files: FileInfo[]; edges: Edge[]; cycles: string[][]; recommendations: Candidate[];
   integrations: Integration[]; languages: string[]; frameworks: string[]; warnings: string[]; truncated: boolean;
   diagrams: { dependencies: string; context: string };
@@ -24,16 +31,25 @@ const fields = (value: unknown): value is { [key: string]: unknown } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const entries = (value: unknown, check: (item: { [key: string]: unknown }) => boolean): boolean =>
   Array.isArray(value) && value.every(item => fields(item) && check(item));
-const evidence = (value: unknown): boolean => entries(value, e =>
-  typeof e.file === 'string' && Number.isSafeInteger(e.line) && typeof e.symbol === 'string');
+const location = (e: { [key: string]: unknown }): boolean =>
+  typeof e.file === 'string' && Number.isSafeInteger(e.line) && typeof e.symbol === 'string';
+const evidence = (value: unknown): boolean => entries(value, location);
 
 export function isSnapshot(data: unknown): data is Snapshot {
   return fields(data) && strings(data.languages) && strings(data.frameworks) && strings(data.warnings)
     && typeof data.truncated === 'boolean' && Array.isArray(data.cycles) && data.cycles.every(strings)
+    && (data.contractSites === undefined || entries(data.contractSites, s => location(s)
+      && typeof s.contract === 'string' && (s.kind === 'identifier' || s.kind === 'registration' || s.kind === 'provider'
+        || s.kind === 'test' || s.kind === 'consumer' || s.kind === 'event')))
+    && (data.processCalls === undefined || evidence(data.processCalls))
+    && (data.cycleReviews === undefined || entries(data.cycleReviews, r => strings(r.members)
+      && typeof r.containsStaticCycle === 'boolean' && evidence(r.dynamicImports) && evidence(r.typeImports)))
     && fields(data.diagrams) && typeof data.diagrams.dependencies === 'string' && typeof data.diagrams.context === 'string'
     && entries(data.files, f => typeof f.path === 'string' && typeof f.language === 'string' && Number.isSafeInteger(f.lines))
     && entries(data.edges, e => typeof e.from === 'string' && typeof e.to === 'string' && Number.isSafeInteger(e.line)
       && (e.specifier === undefined || typeof e.specifier === 'string')
+      && (e.dynamic === undefined || typeof e.dynamic === 'boolean')
+      && (e.typeOnly === undefined || typeof e.typeOnly === 'boolean')
       && (e.resolutionReason === undefined || e.resolutionReason === 'excluded'
         || e.resolutionReason === 'unsupported' || e.resolutionReason === 'missing')
       && (e.kind === 'local' || e.kind === 'external' || e.kind === 'unresolved'))
