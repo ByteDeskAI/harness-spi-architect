@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Surface } from '@ryanhelms/ui';
+import { Surface } from '@helms-ai/ui';
 
 export interface Scenario {
   readonly external: boolean;

@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactElement } from 'react';
-import { useDocsRouter } from '@ryanhelms/docs';
+import { useDocsRouter } from '@helms-ai/docs';
 import docsBundle from 'virtual:plugin-docs';
 import siteConfig from '../plugin.site.json';
 import { GuideSite, type GuideExtension, type GuideSiteProps } from './templates/GuideSite';

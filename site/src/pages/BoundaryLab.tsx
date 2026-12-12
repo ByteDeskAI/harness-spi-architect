@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { Checkbox, LinkButton, RadioGroup, Surface } from '@ryanhelms/ui';
+import { Checkbox, LinkButton, RadioGroup, Surface } from '@helms-ai/ui';
 import { RequestTrace, type Scenario } from '../organisms/RequestTrace';
 import '../styles/boundary-lab.css';
 
