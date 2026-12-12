@@ -92,6 +92,150 @@ test('distinguishes package imports across Python, Go, Java, Kotlin, Rust and C#
   assert.equal(result.edges.find(edge => edge.from === 'main.go' && edge.to === 'database/sql')?.line, 4);
 });
 
+test('Go imports resolve once per package while retaining import paths and caller locations', t => {
+  const { root, write } = project(t);
+  write('go.mod', '// project\nmodule example.org/app/v2 // current major\n');
+  write('app.go', 'package app');
+  write('internal/store/reader.go', 'package store');
+  write('internal/store/writer.go', 'package store');
+  write('driver/init.go', 'package driver');
+  write('cmd/main.go', [
+    'package main',
+    'import (',
+    '  "fmt"',
+    '  db "example.org/app/v2/internal/store"',
+    '  _ "example.org/app/v2/driver"',
+    '  "example.org/app/v20/driver"',
+    ')',
+    'import . "example.org/app/v2"',
+  ].join('\n'));
+  const result = analyze(root);
+  assert.deepEqual(result.edges.map(e => [e.line, e.kind, e.to]), [
+    [3, 'external', 'fmt'],
+    [4, 'local', 'internal/store'],
+    [5, 'local', 'driver'],
+    [6, 'external', 'example.org/app/v20/driver'],
+    [8, 'local', '.'],
+  ]);
+  assert.ok(result.evidence.some(e => e.file === 'cmd/main.go' && e.line === 4 && e.symbol === 'example.org/app/v2/internal/store'));
+  assert.equal(result.edges[1]?.specifier, 'example.org/app/v2/internal/store');
+  assert.equal(result.recommendations.find(c => c.title === 'internal/store')?.id, 'local/module-internal-store@1');
+  assert.equal(checkGovernance(result, [{ from: 'cmd/**', to: '.' }]).violations[0]?.line, 8);
+  for (const to of ['internal/**', 'internal/store/**', 'example.org/app/v2/internal/store', 'example.org/app/v2/internal/store/**']) {
+    const report = checkGovernance(result, [{ from: 'cmd/**', to }]);
+    assert.deepEqual(report.violations.map(e => [e.from, e.line]), [['cmd/main.go', 4]]);
+  }
+});
+
+test('Go module boundaries prevent matching a nested module or a test-only directory by path', t => {
+  const { root, write } = project(t);
+  write('go.mod', 'module example.org/app');
+  write('app.go', [
+    'package app',
+    'import "example.org/app/tools/helper"',
+    'import "example.org/app/missing"',
+    'import "example.org/app/fixtures"',
+  ].join('\n'));
+  write('fixtures/only_test.go', 'package fixtures');
+  write('tools/go.mod', 'module example.org/tools');
+  write('tools/main.go', 'package main\nimport "example.org/tools/helper"');
+  write('tools/helper/util.go', 'package helper');
+  const result = analyze(root);
+  assert.deepEqual(result.edges.filter(e => e.from === 'app.go').map(e => e.kind),
+    ['unresolved', 'unresolved', 'unresolved']);
+  assert.ok(result.edges.some(e => e.from === 'tools/main.go' && e.kind === 'local' && e.to === 'tools/helper'));
+  assert.equal(result.truncated, true);
+  assert.equal(checkGovernance(result, []).ok, false);
+});
+
+test('Go cycles span package files and exclude test-only back edges without dropping their evidence', t => {
+  const { root, write } = project(t);
+  write('go.mod', 'module example.org/app');
+  write('a/api.go', 'package a');
+  write('a/use.go', 'package a\nimport "example.org/app/b"');
+  write('b/api.go', 'package b');
+  write('b/api_test.go', 'package b_test\nimport "example.org/app/b"\nimport "example.org/app/a"');
+  const before = analyze(root);
+  assert.deepEqual(before.cycles, []);
+  assert.equal(before.edges.filter(e => e.from === 'b/api_test.go' && e.kind === 'local').length, 2);
+  write('b/use.go', 'package b\nimport "example.org/app/a"');
+  assert.deepEqual(analyze(root).cycles, [['a', 'b']]);
+});
+
+test('Go metadata cannot cross a linked, ignored or malformed module boundary', t => {
+  const { root, write } = project(t);
+  const outside = project(t);
+  outside.write('go.mod', 'module outside.example/app');
+  write('go.mod', 'module example.org/app');
+  write('.gitignore', 'ignored/go.mod\nhidden/\n');
+  write('ignored/go.mod', 'module example.org/ignored');
+  write('invalid/go.mod', 'module ../invalid');
+  write('duplicate/go.mod', 'module a\nmodule b');
+  write('large/go.mod', 'module large\n' + ' '.repeat(400 * 1024));
+  const dirs = ['soft', 'hard', 'ignored', 'invalid', 'duplicate', 'large', 'hidden', 'secrets'];
+  for (const dir of dirs) write(dir + '/api.go', 'package api');
+  symlinkSync(join(outside.root, 'go.mod'), join(root, 'soft/go.mod'));
+  linkSync(join(outside.root, 'go.mod'), join(root, 'hard/go.mod'));
+  write('app.go', ['package app', ...dirs.map(dir => 'import "example.org/app/' + dir + '"')].join('\n'));
+  const result = analyze(root);
+  assert.equal(result.edges.length, dirs.length);
+  assert.ok(result.edges.every(edge => edge.kind === 'unresolved'));
+  assert.ok(result.warnings.some(message => message.includes('go.mod')));
+  assert.equal(result.files.some(file => file.path.endsWith('go.mod')), false);
+  assert.doesNotMatch(JSON.stringify(result), /outside\.example/u);
+  assert.equal(checkGovernance(result, []).ok, false);
+});
+
+test('Go package ranking counts importing packages and keeps raw, grouped and test imports inspectable', t => {
+  const { root, write } = project(t);
+  write('go.mod', 'module "example.org/app"\r\nreplace example.org/lib => ../lib\r\n');
+  write('pkg.v2/db.go', 'package db');
+  write('api/a.go', 'package api\nimport (db "example.org/app/pkg.v2"; "example.org/lib")');
+  write('api/b.go', 'package api\nimport `example.org/app/pkg.v2`');
+  write('api/fake_test.go', 'package api_test\nimport "example.org/app/pkg.v2"');
+  const result = analyze(root);
+  assert.deepEqual(result.edges.map(e => e.to), ['pkg.v2', 'example.org/lib', 'pkg.v2', 'pkg.v2']);
+  assert.equal(result.edges[1]?.kind, 'external');
+  const candidate = result.recommendations.find(c => c.id === 'local/module-pkg-v2@1');
+  assert.equal(candidate?.evidence.length, 1);
+  assert.equal(candidate?.score, 50);
+  assert.equal(result.truncated, false);
+  assert.equal(checkGovernance(result, [{ from: '**/*.go', to: '**' }]).violations.length, 4);
+});
+
+test('Go import clauses keep package identity distinct from an identically named standard library', t => {
+  const { root, write } = project(t);
+  write('go.mod', 'module example.org/app');
+  write('log/output.go', 'package log');
+  write('main.go', [
+    'package main',
+    'import "log"; import _"example.org/app/log"',
+    'import',
+    '( /* first */ . "example.org/app/log"',
+    '  local"example.org/app/log")',
+    'var message = `import "example.org/app/nope"`',
+  ].join('\n'));
+  const result = analyze(root);
+  assert.equal(result.truncated, false);
+  assert.deepEqual(result.edges.map(e => [e.kind, e.to, e.line]), [
+    ['external', 'log', 2], ['local', 'log', 2], ['local', 'log', 4], ['local', 'log', 5],
+  ]);
+  assert.equal(result.diagrams.dependencies.match(/\["log"\]/gu)?.length, 2);
+  const report = checkGovernance(result, [{ from: 'main.go', to: 'example.org/app/log/**' }]);
+  assert.deepEqual(report.violations.map(e => e.line), [2, 4, 5]);
+});
+
+test('unsupported Go literals and unfinished groups cannot silently pass governance', t => {
+  const { root, write } = project(t);
+  write('go.mod', 'module example.org/app');
+  for (const statement of ['import "example.org/app/\\x6cog"', 'import (\n  "fmt"']) {
+    write('main.go', 'package main\n' + statement);
+    const result = analyze(root);
+    assert.equal(result.truncated, true);
+    assert.equal(checkGovernance(result, [{ from: 'main.go', to: 'log' }]).ok, false);
+  }
+});
+
 test('respects subtree rules, nested ignores, secret paths and symlink boundaries', t => {
   const { root, write } = project(t);
   const outside = project(t);

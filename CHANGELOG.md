@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-12-12
+
+- Resolve Go imports within each module, trace package cycles and preserve source evidence in Studio and governance checks.
+
 ## 0.1.1 — 2026-12-12
 
 - Protect the embedded framework version and integrity hashes when the marketplace updates its release number.

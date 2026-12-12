@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import type { Source } from './analysis-scan.mts';
+import { GoImports, type GoPackages } from './analysis-go.mts';
 
 export interface Reference {
   readonly line: number;
@@ -11,6 +12,8 @@ export interface DependencyEdge {
   readonly to: string;
   readonly line: number;
   readonly kind: 'local' | 'external' | 'unresolved';
+  /** Original Go import when the target is a workspace-relative package directory. */
+  readonly specifier?: string;
 }
 export interface IntegrationType {
   readonly kind: string;
@@ -52,7 +55,7 @@ export function integration(ref: Reference): IntegrationType | undefined {
   const match = services.find(([expression]) => expression.test(ref.specifier));
   return match ? { kind: match[1], name: match[2] } : undefined;
 }
-function* imports(language: string, line: string, goBlock: boolean): Generator<string> {
+function* imports(language: string, line: string): Generator<string> {
   if (language === 'JavaScript' || language === 'TypeScript') {
     for (const found of line.matchAll(/(?:\bfrom\s*|\bimport\s*|\b(?:require|import)\s*\(\s*)["']([^"'\s]{1,200})["']/gu)) {
       if (found[1]) yield found[1];
@@ -72,9 +75,6 @@ function* imports(language: string, line: string, goBlock: boolean): Generator<s
         if (first) yield first;
       }
     }
-  } else if (language === 'Go') {
-    const match = (goBlock ? /^(?:[.\w]+\s+)?"([^"]+)"/u : /^import\s+(?:[.\w]+\s+)?"([^"]+)"/u).exec(line);
-    if (match?.[1]) yield match[1];
   } else if (language === 'Rust') {
     const match = /^(?:pub\s+)?(use|mod)\s+([\w:]+)/u.exec(line);
     if (match?.[2]) yield match[1] === 'mod' ? './' + match[2] : match[2];
@@ -87,7 +87,7 @@ function* imports(language: string, line: string, goBlock: boolean): Generator<s
 // Module names are retained, never the arguments passed to operations.
 export function* references(source: Source, lines: readonly string[], warnings: Set<string>): Generator<Reference> {
   let block = '';
-  let goBlock = false;
+  const go = source.language === 'Go' ? new GoImports() : undefined;
   const python = source.language === 'Python';
   for (const [index, raw] of lines.entries()) {
     if (!raw || raw.length > 4096) {
@@ -105,7 +105,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         continue;
       }
       if (python ? raw[i] === '#' : raw.startsWith('//', i)) break;
-      if (!python && raw.startsWith('/*', i)) { block = '*/'; i++; continue; }
+      if (!python && raw.startsWith('/*', i)) { block = '*/'; line += ' '; i++; continue; }
       const char = raw.charAt(i);
       if (python && (char === "'" || char === '"') && raw.startsWith(char.repeat(3), i)) {
         block = char.repeat(3); i += 2; continue;
@@ -116,18 +116,19 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         // Keep only single module literals, excluding quoted fragments of code.
         if (i >= raw.length && char.charCodeAt(0) === 96) block = char;
         const value = raw.slice(first, i + 1);
-        line += /^["'][\w:@./+-]+["']$/u.test(value) ? value : ' ';
+        if (go) {
+          // Leave an opaque marker so an unsupported import cannot silently pass governance.
+          line += /^(["`])[\w.~+/-]+\1$/u.test(value) ? '"' + value.slice(1, -1) + '"' : '?';
+        } else {
+          line += /^["'][\w:@./+-]+["']$/u.test(value) ? value : ' ';
+        }
         bare += ' ';
         continue;
       }
       bare += char;
       line += char;
     }
-    if (source.language === 'Go') {
-      if (/^\s*import\s*\(/u.test(bare)) { goBlock = true; continue; }
-      if (goBlock && /^\s*\)/u.test(bare)) { goBlock = false; continue; }
-    }
-    for (const specifier of imports(source.language, line.trim(), goBlock)) {
+    for (const specifier of go ? go.read(line, warnings) : imports(source.language, line.trim())) {
       if (specifier.length > 200 || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
       yield { specifier, line: index + 1, call: false };
     }
@@ -135,9 +136,11 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       if (pattern.test(bare)) yield { specifier, line: index + 1, call: true };
     }
   }
+  if (go?.incomplete) warnings.add('Incomplete Go import declaration');
 }
 const jsExtensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
-export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>): DependencyEdge {
+export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
+  if (source.language === 'Go') return packages.resolve(source, ref);
   const { specifier, line } = ref;
   const from = source.path;
   const dir = posix.dirname(from);

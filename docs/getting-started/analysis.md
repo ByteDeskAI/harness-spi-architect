@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-12T20:06:00Z"
+stale_after: "2027-06-12T20:06:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -45,11 +45,35 @@ The scanner resolves the JavaScript extension to the TypeScript source when ther
 | Files and frameworks | Identify likely entry points and the languages that need adapters. |
 | Local edge | Open the reported file and line. Check the function signature, side effects and error handling. |
 | External edge | Inspect the import. A package name can also be a project alias the scanner could not resolve. |
-| Unresolved edge | Check a relative path manually before relying on a rule that matches the target file. |
+| Unresolved edge | Check the target path, module boundary and scan exclusions before relying on a rule that matches the target. |
 | Cycle | Review the group of mutually reachable modules. Break the dependency at a stable interface. The list order does not describe a call sequence. |
 | Integration | Confirm a likely boundary such as HTTP, database access or process execution. An import alone cannot establish runtime behavior. |
 
 The dependency diagram shows up to 80 distinct edges. Solid arrows indicate resolved local imports. Dashed arrows indicate external or unresolved imports. The context diagram groups integrations around the application. Use the edge list for the complete set of reported dependencies.
+
+## Trace a Go import
+
+Go package resolution requires Architect 0.1.2 or later. Earlier versions show imports from the same module as external dependencies.
+
+Scan from a directory that includes the project's `go.mod`. Architect reads the nearest module declaration for each Go file. For example, suppose `go.mod` declares `module example.org/app` and `cmd/main.go` imports `example.org/app/internal/store`. If the scanner finds a package there, the import produces one edge even when several files implement the package.
+
+```json
+{
+  "from": "cmd/main.go",
+  "line": 4,
+  "to": "internal/store",
+  "kind": "local",
+  "specifier": "example.org/app/internal/store"
+}
+```
+
+Select `internal/store` in Studio to inspect its source files, imports and callers. A package at the scan root uses `.`. The graph groups imports by package directory when finding cycles and counting callers for package recommendations. Test files and files whose names start with `_` or `.` retain their own evidence and governance checks. They do not establish a package or contribute to its cycles.
+
+Governance rules can target the directory or the full import path. For example, `internal/store/**` and `example.org/app/internal/store/**` both match the package and its subpackages. Use the full import path to distinguish a local package such as `example.org/app/log` from the standard library's `log`.
+
+Nested modules have their own scope. Imports outside the enclosing module, including standard library names, remain external. An in-module import with no eligible source files is unresolved. Check for ignored paths, excluded filenames or a nested module. These gaps, invalid or skipped module declarations, and unsupported import syntax such as escaped literals flag the scan as incomplete and prevent a passing governance result.
+
+This static scan does not run Go, evaluate build constraints, follow `replace` directives or interpret `go.work`. Without an enclosing `go.mod` in the scan, Go imports are reported by name.
 
 ## Choose the first contract
 
@@ -80,15 +104,15 @@ Rules match direct edges using project-relative paths with forward slashes. A si
 
 ## Know the coverage
 
-The scanner recognizes common literal imports in JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin and C#. Resolution is strongest for relative JS and TS imports, Python modules and straightforward Java, Kotlin and Rust paths. Go and C# references are reported by name. Computed imports, aliases, generated code and indirect calls can be missed.
+The scanner recognizes common literal imports in JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin and C#. It resolves relative JS and TS imports, Python modules, Go packages in the same module and straightforward Java, Kotlin and Rust paths. C# references are reported by name. Computed imports, aliases, generated code and indirect calls can be missed.
 
 The scanner skips symlinks, multiply linked files, common build and dependency directories, `.harness-spi`, binary files and common secret filenames. It reads a restricted set of path patterns from nested `.gitignore`, `.ignore` and `.harness-spiignore` files. Use simple globs and negation. Unsupported or unreadable rules cause the affected subtree to be skipped with a warning. Explicitly exclude sensitive source directories. Filename checks cannot identify every secret.
 
 | Scan limit | Maximum |
 | --- | --- |
 | Source files | 2,000 |
-| Individual source file | 384 KiB |
-| Total source text | 12 MiB |
+| Individual source file or `go.mod` | 384 KiB |
+| Total source and Go module text | 12 MiB |
 | Directory entries | 25,000 |
 | Nested directories | 20 levels |
 | Source line length | 4,096 characters |

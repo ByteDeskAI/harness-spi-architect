@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import { inventory, pathMatches, validGlob, type ScanOptions } from './analysis-scan.mts';
+import { GoPackages, goPackagePath } from './analysis-go.mts';
 import { dependency, framework, integration, references, type DependencyEdge, type IntegrationType } from './analysis-languages.mts';
 export type { DependencyEdge } from './analysis-languages.mts';
 
@@ -37,12 +38,19 @@ export interface GovernanceReport {
 }
 interface Signal extends IntegrationType { readonly evidence: Evidence[] }
 
+// Go files contribute imports to a package. Retain the original file and line on every public edge.
+function graphSource(file: string): string {
+  return goPackagePath(file) ?? file;
+}
+
 // Strongly connected components give one actionable group per dependency cycle cluster.
 function cycleGroups(edges: readonly DependencyEdge[]): string[][] {
   const outgoing = new Map<string, Set<string>>();
   const incoming = new Map<string, Set<string>>();
-  for (const { from, to, kind } of edges) {
-    if (kind !== 'local') continue;
+  for (const edge of edges) {
+    if (edge.kind !== 'local') continue;
+    const from = graphSource(edge.from);
+    const { to } = edge;
     if (!outgoing.has(from)) outgoing.set(from, new Set());
     if (!incoming.has(to)) incoming.set(to, new Set());
     outgoing.get(from)?.add(to);
@@ -92,14 +100,19 @@ function rank(integrations: readonly Integration[], edges: readonly DependencyEd
   });
   const inbound = new Map<string, Map<string, Evidence>>();
   const cyclic = new Set(cycles.flat());
+  const packages = new Set<string>();
   for (const edge of edges) {
     if (edge.kind !== 'local') continue;
+    if (edge.specifier) packages.add(edge.to);
     if (!inbound.has(edge.to)) inbound.set(edge.to, new Map());
-    inbound.get(edge.to)?.set(edge.from, { file: edge.from, line: edge.line, symbol: edge.to });
+    inbound.get(edge.to)?.set(graphSource(edge.from), {
+      file: edge.from, line: edge.line, symbol: edge.specifier ?? edge.to,
+    });
   }
   const ids = new Set(results.map(item => item.id));
   for (const [file, callers] of inbound) {
-    const stem = file.slice(0, -posix.extname(file).length).toLowerCase().replace(/[^a-z0-9]+/gu, '-').slice(-44).replace(/^-|-$/gu, '');
+    const name = packages.has(file) ? (file === '.' ? 'root' : file) : file.slice(0, -posix.extname(file).length);
+    const stem = name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').slice(-44).replace(/^-|-$/gu, '');
     const base = 'local/module-' + (stem || 'service');
     let id = base + '@1';
     for (let i = 2; ids.has(id); i++) id = base + '-' + i + '@1';
@@ -108,6 +121,7 @@ function rank(integrations: readonly Integration[], edges: readonly DependencyEd
       id, title: file, score: Math.min(99, 45 + callers.size * 5 + (cyclic.has(file) ? 30 : 0)),
       rationale: cyclic.has(file) ? 'Invert this dependency to break a cycle.'
         : callers.size === 1 ? 'Review the direct import before replacing this implementation.'
+        : packages.has(file) ? 'Review this Go package imported by ' + callers.size + ' packages.'
         : 'Encapsulate a module shared by ' + callers.size + ' callers.',
       evidence: [...callers.values()].slice(0, 8),
     });
@@ -119,18 +133,19 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
   const nodes = new Map<string, string>();
   const definitions = ['flowchart LR'];
   const links = new Set<string>();
-  function node(label: string): string {
-    const existing = nodes.get(label);
+  function node(label: string, kind: DependencyEdge['kind'] = 'local'): string {
+    const key = kind + ':' + label;
+    const existing = nodes.get(key);
     if (existing) return existing;
     const id = 'n' + nodes.size;
-    nodes.set(label, id);
+    nodes.set(key, id);
     const safe = label.replace(/[^a-zA-Z0-9._ @/:-]/gu, '_').slice(0, 100);
     definitions.push('  ' + id + '["' + safe + '"]');
     return id;
   }
   for (const edge of edges) {
     if (links.size >= 80) break;
-    links.add('  ' + node(edge.from) + (edge.kind === 'local' ? ' --> ' : ' -.-> ') + node(edge.to));
+    links.add('  ' + node(graphSource(edge.from)) + (edge.kind === 'local' ? ' --> ' : ' -.-> ') + node(edge.to, edge.kind));
   }
   if (!links.size) node('No import edges detected');
   const context = ['flowchart LR', '  app["Application"]'];
@@ -143,6 +158,7 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
 export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const snapshot = inventory(root, options);
   const paths = new Set(snapshot.sources.map(source => source.path));
+  const packages = new GoPackages(snapshot.sources);
   const warnings = new Set(snapshot.warnings);
   const languages = new Set<string>();
   const frameworks = new Set<string>();
@@ -159,7 +175,11 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
       const location: Evidence = { file: source.path, line: ref.line, symbol: ref.specifier };
       evidence.push(location);
       if (!ref.call) {
-        edges.push(dependency(source, ref, paths));
+        const edge = dependency(source, ref, paths, packages);
+        if (source.language === 'Go' && edge.kind === 'unresolved') {
+          warnings.add('Some Go imports have no matching package in the scanned module');
+        }
+        edges.push(edge);
         const detected = framework(ref.specifier);
         if (detected) frameworks.add(detected);
       }
@@ -170,13 +190,23 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
       signals.set(match.kind, signal);
     }
   }
-  const cycles = cycleGroups(edges);
+  // Test imports remain visible to inspection and governance, outside the production package graph.
+  const graph = edges.filter(edge => !edge.from.endsWith('.go') || goPackagePath(edge.from) !== undefined);
+  const cycles = cycleGroups(graph);
   const integrations = [...signals.values()];
   return {
     languages: [...languages].sort(), frameworks: [...frameworks].sort(), files, edges, cycles, integrations,
-    recommendations: rank(integrations, edges, cycles), diagrams: render(edges, integrations),
+    recommendations: rank(integrations, graph, cycles), diagrams: render(edges, integrations),
     evidence, warnings: [...warnings], truncated: warnings.size > 0,
   };
+}
+
+function matchesTarget(edge: DependencyEdge, pattern: string): boolean {
+  if (pathMatches(edge.to, pattern)) return true;
+  if (!edge.specifier) return false;
+  // A directory glob such as pkg/** includes the package itself as well as its descendants.
+  return pathMatches(edge.specifier, pattern) || (pattern.endsWith('/**') &&
+    (pathMatches(edge.to + '/', pattern) || pathMatches(edge.specifier + '/', pattern)));
 }
 
 /** Check direct imports. An incomplete scan can never produce a passing gate. */
@@ -185,10 +215,10 @@ export function checkGovernance(analysis: Analysis, rules: readonly DependencyRu
   const violations: DependencyViolation[] = [];
   for (const rule of rules) {
     if (!rule || typeof rule.from !== 'string' || typeof rule.to !== 'string'
-      || !validGlob(rule.from) || !validGlob(rule.to)
+      || !validGlob(rule.from) || (rule.to !== '.' && !validGlob(rule.to))
       || (rule.reason !== undefined && typeof rule.reason !== 'string')) throw new Error('Invalid dependency rule');
     for (const edge of analysis.edges) {
-      if (!pathMatches(edge.from, rule.from) || !pathMatches(edge.to, rule.to)) continue;
+      if (!pathMatches(edge.from, rule.from) || !matchesTarget(edge, rule.to)) continue;
       if (violations.length >= 1_000) return { ok: false, violations, truncated: true };
       violations.push({ ...edge, reason: rule.reason ?? 'Forbidden direct dependency' });
     }

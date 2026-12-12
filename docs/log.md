@@ -2,6 +2,10 @@
 
 ## 2026-12-12
 
+- Prepared Architect 0.1.2 with [Go package discovery](getting-started/analysis.md) and matching launchers for all three hosts.
+
+- Added [Go package resolution](getting-started/analysis.md) to dependency maps, cycle checks, contract ranking, governance and Studio. Missing in-module packages now flag incomplete coverage.
+
 - Kept lab routing outside the [shared template](getting-started/maintenance.md) and removed duplicate article titles. Documented both [host install commands](getting-started/installation.md).
 
 - Released Architect 0.1.1 with [marketplace-safe runtime pinning](getting-started/maintenance.md). The bundled package stays at SPI 0.9.0 across marketplace version bumps.

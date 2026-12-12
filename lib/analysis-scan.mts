@@ -2,11 +2,13 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, type Dirent } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { TextDecoder } from 'node:util';
+import { parseGoModule, type GoModule } from './analysis-go.mts';
 
 export interface Source {
   readonly path: string;
   readonly language: string;
   readonly text: string;
+  readonly goModule?: GoModule;
 }
 export interface Inventory {
   readonly sources: readonly Source[];
@@ -101,7 +103,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
   const warnings = new Set<string>();
   let bytes = 0;
   let remaining = maxEntries;
-  function walk(parent: string, inherited: readonly IgnoreRule[], depth: number): void {
+  function walk(parent: string, inherited: readonly IgnoreRule[], depth: number, enclosing?: GoModule): void {
     if (depth > maxDepth || remaining <= 0) { warnings.add('Directory traversal limit reached'); return; }
     const entries: Dirent[] = [];
     try {
@@ -134,13 +136,30 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
       warnings.add('Directory skipped because ignore rules could not be evaluated safely');
       return;
     }
+    let goModule = enclosing;
+    const manifest = entries.find(entry => entry.name === 'go.mod');
+    if (manifest) {
+      // Even an unreadable nested manifest ends the enclosing module's scope.
+      goModule = undefined;
+      const file = parent + manifest.name;
+      if (manifest.isFile() && file.length <= 512 && !ignored(file, false, rules)) {
+        try {
+          const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
+          if (text !== null) {
+            bytes += Buffer.byteLength(text);
+            goModule = parseGoModule(posix.dirname(file), text);
+          }
+        } catch { /* Report the incomplete boundary without disclosing file contents. */ }
+      }
+      if (!goModule) warnings.add('Skipped or invalid go.mod limits Go package resolution');
+    }
     entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
     for (const entry of entries) {
       const { name } = entry;
       const file = parent + name;
       if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink() || excluded.has(name.toLowerCase()) || sensitive.test(name)
         || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) continue;
-      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1); continue; }
+      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule); continue; }
       if (!entry.isFile() || /(?:\.min\.[cm]?js|\.d\.[cm]?ts|\.generated\.[^.]+)$/iu.test(name)) continue;
       const language = extensions.get(posix.extname(name).toLowerCase());
       if (!language) continue;
@@ -149,7 +168,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
         const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
         if (text === null) { warnings.add('Oversized, linked or binary source skipped'); continue; }
         bytes += Buffer.byteLength(text);
-        sources.push({ path: file, language, text });
+        sources.push({ path: file, language, text, ...(language === 'Go' && goModule ? { goModule } : {}) });
       } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
     }
   }

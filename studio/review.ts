@@ -13,10 +13,13 @@ export function rulePreview(edges: readonly Edge[], open: (path: string) => void
     el('p', '', 'Choose an import to restrict. Inspect affected lines and review the proposed rule before adding it to your policy.'));
   const byTarget = new Map<string, Edge[]>();
   for (const edge of edges) {
-    if (!exactPath(edge.from) || !exactPath(edge.to)) continue;
-    const entries = byTarget.get(edge.to) ?? [];
-    entries.push(edge);
-    byTarget.set(edge.to, entries);
+    if (!exactPath(edge.from)) continue;
+    for (const path of new Set([edge.to, edge.specifier])) {
+      if (!path || !exactPath(path)) continue;
+      const entries = byTarget.get(path) ?? [];
+      entries.push(edge);
+      byTarget.set(path, entries);
+    }
   }
   if (!byTarget.size) {
     box.append(el('p', 'empty', 'No imports with literal paths are available.'));
@@ -42,7 +45,7 @@ export function rulePreview(edges: readonly Edge[], open: (path: string) => void
     const source = el('pre', '', JSON.stringify({ rules: [rule] }, null, 2));
     content.replaceChildren(el('span', 'label', 'Input for architect_govern'), source,
       el('span', 'label', 'Direct references · ' + affected.length),
-      references(affected.map(e => ({ file: e.from, symbol: e.to, line: e.line })), open));
+      references(affected.map(e => ({ file: e.from, symbol: e.specifier ?? e.to, line: e.line })), open));
   }
   function selectDependency(): void {
     from.replaceChildren();

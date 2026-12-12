@@ -1,6 +1,8 @@
+import { goPackagePath } from '../lib/analysis-go.mts';
+
 // Validate the projection consumed by the view at both JSON and MCP boundaries.
 export interface FileInfo { path: string; language: string; lines: number }
-export interface Edge { from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved' }
+export interface Edge { from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string }
 export interface Evidence { file: string; line: number; symbol: string }
 interface Integration { name: string; kind: string; evidence: Evidence[] }
 interface Candidate { id: string; title: string; rationale: string; score: number; evidence: Evidence[] }
@@ -25,8 +27,34 @@ export function isSnapshot(data: unknown): data is Snapshot {
     && fields(data.diagrams) && typeof data.diagrams.dependencies === 'string' && typeof data.diagrams.context === 'string'
     && entries(data.files, f => typeof f.path === 'string' && typeof f.language === 'string' && Number.isSafeInteger(f.lines))
     && entries(data.edges, e => typeof e.from === 'string' && typeof e.to === 'string' && Number.isSafeInteger(e.line)
+      && (e.specifier === undefined || typeof e.specifier === 'string')
       && (e.kind === 'local' || e.kind === 'external' || e.kind === 'unresolved'))
     && entries(data.recommendations, c => typeof c.id === 'string' && typeof c.title === 'string'
       && typeof c.rationale === 'string' && Number.isFinite(c.score) && evidence(c.evidence))
     && entries(data.integrations, i => typeof i.name === 'string' && typeof i.kind === 'string' && evidence(i.evidence));
+}
+
+export type Neighbourhood = { incoming: Edge[]; outgoing: Edge[] } & (
+  | { kind: 'file'; file: FileInfo; packagePath: string | undefined }
+  | { kind: 'package'; members: FileInfo[] }
+);
+
+// Imports target Go packages. Preserve each importing file and line in both views.
+export function dependencyGraph(report: Pick<Snapshot, 'files' | 'edges'>): ReadonlyMap<string, Neighbourhood> {
+  const graph = new Map<string, Neighbourhood>();
+  for (const file of report.files) {
+    const packagePath = file.language === 'Go' ? goPackagePath(file.path) : undefined;
+    graph.set(file.path, { kind: 'file', file, packagePath, incoming: [], outgoing: [] });
+    if (!packagePath) continue;
+    const owner = graph.get(packagePath);
+    if (owner?.kind === 'package') owner.members.push(file);
+    else graph.set(packagePath, { kind: 'package', members: [file], incoming: [], outgoing: [] });
+  }
+  for (const edge of report.edges) {
+    const source = graph.get(edge.from);
+    source?.outgoing.push(edge);
+    if (source?.kind === 'file' && source.packagePath) graph.get(source.packagePath)?.outgoing.push(edge);
+    if (edge.kind === 'local') graph.get(edge.to)?.incoming.push(edge);
+  }
+  return graph;
 }
