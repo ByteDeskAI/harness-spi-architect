@@ -13,18 +13,21 @@
     {
       "id": "claude",
       "label": "Claude Code",
+      "harnessPrompt": "Add ryanhelms/marketplace to Claude Code and install Harness SPI Architect.",
       "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-spi-architect@ryanhelms",
       "note": "Restart Claude Code after install."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
+      "harnessPrompt": "Add the ryanhelms marketplace from GitHub to Codex and install Harness SPI Architect.",
       "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace && codex plugin add harness-spi-architect@ryanhelms",
       "note": "If the marketplace is already registered, run only the second command. Restart the session."
     },
     {
       "id": "antigravity",
       "label": "Google Antigravity",
+      "harnessPrompt": "Create my Gemini plugins directory if needed and copy Harness SPI Architect there from the marketplace.",
       "command": "mkdir -p ~/.gemini/config/plugins && cp -R plugins/harness-spi-architect ~/.gemini/config/plugins/",
       "note": "Run from a checkout of ryanhelms/marketplace."
     }
@@ -154,18 +157,22 @@
   "quickstart": [
     {
       "title": "Analyze the plugin checkout with Node.js 22.18 or later",
+      "harnessPrompt": "Use Architect to analyze the current checkout for integration boundaries.",
       "command": "node scripts/architect.mts analyze --root ."
     },
     {
       "title": "Generate dependency and integration diagrams",
+      "harnessPrompt": "Map this checkout’s dependencies and integration points with Architect.",
       "command": "node scripts/architect.mts map --root ."
     },
     {
       "title": "Preview the quote migration without writing files",
+      "harnessPrompt": "Preview the migration in examples/quote/plan.json against examples/quote without writing files.",
       "command": "node scripts/architect.mts plan --input examples/quote/plan.json --root examples/quote"
     },
     {
       "title": "Start the read-only MCP server over standard input and output",
+      "harnessPrompt": "Start Architect’s MCP server in inspect mode for this checkout.",
       "command": "node scripts/architect.mts mcp --root . --access inspect"
     }
   ],
