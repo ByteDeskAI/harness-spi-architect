@@ -6,11 +6,9 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T18:40:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Map a codebase and check its boundaries
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
 

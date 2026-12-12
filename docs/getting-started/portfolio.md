@@ -6,11 +6,9 @@ status: stable
 tags: [portfolio, architecture, dependencies, contracts]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T18:47:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Compare contracts across projects
 
 A checkout service consumes pricing and inventory contracts. Before changing either provider, use a portfolio scan to find the projects that declare a dependency and the versions they request.
 

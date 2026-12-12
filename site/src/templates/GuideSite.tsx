@@ -28,7 +28,7 @@ export interface GuideSiteProps {
   config: PluginSiteConfig;
   meta: PluginVersionMeta;
   docs: DocsVirtualModule;
-  extension?: GuideExtension | ((path: string) => GuideExtension | undefined) | undefined;
+  extension?: GuideExtension | undefined;
   extraNavLinks?: readonly SiteNavLink[];
   extraFooterLinks?: readonly SiteFooterLink[];
   heroExtraAction?: PluginSiteHeroAction;
@@ -110,7 +110,7 @@ export function GuideSite({
   config,
   meta,
   docs,
-  extension: suppliedExtension,
+  extension,
   fleet,
   extraNavLinks,
   extraFooterLinks,
@@ -118,7 +118,6 @@ export function GuideSite({
 }: GuideSiteProps): ReactElement {
   const { pathname, route, isDocs, navigate } = useDocsRouter();
   const path = pathname.replace(/\/+$/, '') || '/';
-  const extension = typeof suppliedExtension === 'function' ? suppliedExtension(path) : suppliedExtension;
   const hasDocs = docs.manifest.conceptCount > 0;
   const [searchOpen, setSearchOpen] = useState(false);
   const showSearch = (): void => setSearchOpen(true);

@@ -6,11 +6,9 @@ status: stable
 tags: [harness-spi-architect, overview]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T18:49:00Z"
-stale_after: "2027-06-12T18:49:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# What Harness SPI Architect does
 
 When several services import the same concrete implementation, changing it can require editing every caller. Architect helps you find those edges, put a typed contract between the caller and provider, and evaluate a replacement.
 

@@ -24,7 +24,7 @@ describe('Boundary lab', () => {
     expect(screen.queryByLabelText('Isolated transport available')).not.toBeInTheDocument();
   });
 
-  it('stops after the first failed check and can return to the guide', () => {
+  it('stops after the first failed check and can return to the guide', async () => {
     window.history.replaceState(null, '', '/boundaries');
     render(<App />);
     fireEvent.click(screen.getByLabelText('Quote matches the output schema'));
@@ -32,6 +32,21 @@ describe('Boundary lab', () => {
     fireEvent.click(screen.getByLabelText('Request guard allows the call'));
     expect(screen.getByRole('status')).toHaveTextContent('GUARD_DENIED');
     expect(screen.getAllByText('Skipped')).toHaveLength(3);
-    expect(screen.getByRole('link', { name: 'Map your codebase' })).toHaveAttribute('href', '/docs/getting-started/analysis');
+    fireEvent.click(screen.getByRole('link', { name: 'Map your codebase' }));
+    expect(window.location.pathname).toBe('/docs/getting-started/analysis');
+    expect(await screen.findByRole('heading', { level: 1, name: /Map a codebase/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External provider' })).not.toBeInTheDocument();
+  });
+
+  it('restores the correct shell on history navigation', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: 'Trace a request' }));
+    expect(screen.getByRole('heading', { name: 'External provider' })).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+    fireEvent.popState(window);
+    expect(screen.getByRole('link', { name: 'Trace a request' })).toBeInTheDocument();
+    window.history.replaceState(null, '', '/boundaries/');
+    fireEvent.popState(window);
+    expect(screen.getByRole('heading', { name: 'External provider' })).toBeInTheDocument();
   });
 });

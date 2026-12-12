@@ -6,11 +6,9 @@ status: stable
 tags: [harness-spi-architect, installation]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T18:49:00Z"
-stale_after: "2027-06-12T18:49:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Install and connect a host
 
 Use Node.js 22.18 or newer on the host. The installed plugin includes the framework runtime and Studio. The developer checkout also contains examples, source for the website and tests.
 
@@ -27,9 +25,10 @@ Restart the host and ask it to call `architect_catalog`.
 
 ```sh
 codex plugin marketplace add https://github.com/ryanhelms/marketplace
+codex plugin add harness-spi-architect@ryanhelms
 ```
 
-Enable `harness-spi-architect` from the ryanhelms marketplace in the plugin browser. Restart the session. If your host uses a different plugin cache layout, set `HARNESS_SPI_ARCHITECT_ROOT` to the absolute installed directory.
+If the marketplace is already registered, skip the first command. You can also install Architect from the plugin browser. Restart the session. If your host uses a different plugin cache layout, set `HARNESS_SPI_ARCHITECT_ROOT` to the absolute installed directory.
 
 ## Antigravity
 
@@ -54,6 +53,6 @@ The working directory is the default project root. Set `ARCHITECT_ROOT` or use `
 
 ## Verify the connection
 
-Inspect `tools/list`. Expect 20 Architect tools and 60 upstream tools including three for the SPI Studio app. Call `architect_analyze` with `{}` to check the workspace. Open `architect_studio` in a host with MCP Apps support. For clients without a UI, use the CLI's `document` operation to write an offline report. See [permissions](security.md).
+Inspect `tools/list`. Expect 20 Architect tools and 60 upstream tools including three for the SPI Studio app. The default inspection profile allows 13 Architect tools and `spi_semver_check`. The other tools remain discoverable and require additional permissions. Call `architect_analyze` with `{}` to check the workspace. Open `architect_studio` in a host with MCP Apps support. For clients without a UI, use the CLI's `document` operation to write an offline report. See [permissions](security.md).
 
 If a tool is unavailable, inspect the host's configured profile and restart the server after an authorized change. A second standalone SPI server can advertise duplicate tool names. Configure one server for that workspace.
