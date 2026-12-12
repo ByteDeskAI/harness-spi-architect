@@ -6,11 +6,9 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T18:56:00Z"
-stale_after: "2027-06-12T18:56:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Maintain the plugin and its runtime
 
 ## Local checks
 
@@ -24,6 +22,15 @@ npm run verify
 ```
 
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
+
+## Check the shared site template
+
+Keep the [boundary lab](https://harness-spi-architect.helms.ai/boundaries) route in `site/src/App.tsx` and its implementation in `site/src/pages/BoundaryLab.tsx`. The template owns `GuideSite` and the shared shell. With a sibling checkout of the canonical template, run the following from the Architect root before rolling out design changes.
+
+```sh
+node ../plugin-site-template/scripts/sync-design.mts --check "$PWD/site"
+npm --prefix site test
+```
 
 ## Upgrade Harness SPI
 

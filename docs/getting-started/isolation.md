@@ -6,11 +6,9 @@ status: stable
 tags: [kernel, transport, isolation, docker]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T18:47:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Connect an external provider to a generated kernel
 
 An external kernel sends an authorized, projected request to a transport supplied by your application. The host authenticates callers, chooses a provider and owns the isolation controls. The optional `createDockerTransport` adapter runs a single request against an already available, digest-pinned image on a local Docker daemon. Architect exposes no MCP tool or CLI action for launching Docker.
 

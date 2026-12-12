@@ -13,14 +13,14 @@
     {
       "id": "claude",
       "label": "Claude Code",
-      "command": "/plugin install harness-spi-architect --marketplace ryanhelms/marketplace",
+      "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-spi-architect@ryanhelms",
       "note": "Restart Claude Code after install."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
-      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace",
-      "note": "Enable harness-spi-architect@ryanhelms in /plugins."
+      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace && codex plugin add harness-spi-architect@ryanhelms",
+      "note": "If the marketplace is already registered, run only the second command. Restart the session."
     },
     {
       "id": "antigravity",

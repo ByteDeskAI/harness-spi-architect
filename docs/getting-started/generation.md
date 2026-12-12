@@ -6,11 +6,9 @@ status: stable
 tags: [harness-spi-architect, generation]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T18:49:00Z"
-stale_after: "2027-06-12T18:49:00Z"
+  at: "2026-12-12T19:04:00Z"
+stale_after: "2027-06-12T19:04:00Z"
 ---
-
-# Generate SDKs and contract tests
 
 A contract describes the request, expected response and behavior. The provider contains business logic. First run `architect_catalog` to check the eleven pinned contracts and 44 operations. If an existing contract fits, reuse it via the [SPI tool surface](reference.md).
 

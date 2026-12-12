@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Kept lab routing outside the [shared template](getting-started/maintenance.md) and removed duplicate article titles. Documented both [host install commands](getting-started/installation.md).
+
 - Released Architect 0.1.1 with [marketplace-safe runtime pinning](getting-started/maintenance.md). The bundled package stays at SPI 0.9.0 across marketplace version bumps.
 
 - Require one top-level asynchronous export before [planning import edits](getting-started/migration.md).
