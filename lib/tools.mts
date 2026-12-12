@@ -75,7 +75,7 @@ function tool(
 export const tools: readonly Tool[] = [
   tool(
     'analyze',
-    'Map source dependencies, integrations, cycles, evidence and contract candidates. Does not execute workspace code.',
+    'Map dependencies, integrations, cycles and declared capabilities. Rank contract candidates without executing workspace code.',
   ),
   tool(
     'extract',

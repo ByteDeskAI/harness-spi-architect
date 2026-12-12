@@ -53,7 +53,9 @@ export function list<T>(rows: readonly T[], render: (item: T) => HTMLElement, em
 
 export function references(items: readonly Evidence[], open: (path: string) => void): HTMLElement {
   return list(items, ref => {
-    const row = button(ref.file + ':' + ref.line, () => open(ref.file), 'reference');
+    const label = ref.file + ':' + ref.line;
+    const row = ref.file === 'capabilities.json' ? el('div', 'reference', label)
+      : button(label, () => open(ref.file), 'reference');
     row.append(el('span', '', ref.symbol));
     return row;
   }, 'No source references were captured.', 6);

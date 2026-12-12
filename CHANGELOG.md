@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 — 2026-12-12
+
+- Prioritize declared SPI contracts, resolve JavaScript package self references, explain coverage gaps and rank boundaries using cycles, coupling and integration evidence.
+
 ## 0.1.2 — 2026-12-12
 
 - Resolve Go imports within each module, trace package cycles and preserve source evidence in Studio and governance checks.

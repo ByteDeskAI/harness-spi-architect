@@ -1,25 +1,29 @@
 import { posix } from 'node:path';
-import type { Source } from './analysis-scan.mts';
+import { excludedPath, type Source } from './analysis-scan.mts';
 import { GoImports, type GoPackages } from './analysis-go.mts';
+import { jsImports } from './analysis-js.mts';
 
 export interface Reference {
   readonly line: number;
   readonly specifier: string;
   readonly call: boolean;
+  readonly condition?: 'import' | 'require' | 'types';
 }
 export interface DependencyEdge {
   readonly from: string;
   readonly to: string;
   readonly line: number;
   readonly kind: 'local' | 'external' | 'unresolved';
-  /** Original Go import when the target is a workspace-relative package directory. */
+  /** Original import for a Go package or JavaScript package self reference. */
   readonly specifier?: string;
+  readonly resolutionReason?: 'excluded' | 'unsupported' | 'missing';
 }
 export interface IntegrationType {
   readonly kind: string;
   readonly name: string;
 }
 const ecosystems: readonly [RegExp, string][] = [
+  [/^(?:preact|@preact\/signals)(?:\/|$)/, 'Preact'],
   [/^(react|react-dom)(?:\/|$)/, 'React'], [/^next(?:\/|$)/, 'Next.js'], [/^@angular\//, 'Angular'],
   [/^vue(?:\/|$)/, 'Vue'], [/^express$/, 'Express'], [/^fastify$/, 'Fastify'], [/^@nestjs\//, 'NestJS'],
   [/^django(?:\.|$)/, 'Django'], [/^flask(?:\.|$)/, 'Flask'], [/^fastapi(?:\.|$)/, 'FastAPI'],
@@ -32,15 +36,24 @@ const services: readonly [RegExp, string, string][] = [
   [/^(?:node:)?(?:http[s]?|net\/http|requests|urllib(?:\..*)?|httpx|aiohttp|axios|got|undici|node-fetch|reqwest|System\.Net\.Http|java\.net\.http(?:\..*)?)$/, 'http', 'HTTP client'],
   [/^(?:ws|socket\.io|websockets|net|node:net)$/, 'network', 'Network transport'],
   [/^(?:pg|psycopg2?|pymongo|sqlite3?|node:sqlite|better-sqlite3|mysql2?|@prisma\/client|mongodb|mongoose|typeorm|knex|sequelize|redis|ioredis|sqlalchemy|database\/sql|java\.sql)(?:[./]|$)/, 'database', 'Persistence'],
-  [/^(?:kafkajs|nats|pika|kafka|amqplib|bullmq|celery|github\.com\/nats-io\/nats.go)(?:[./]|$)/, 'messaging', 'Message delivery'],
+  [/^(?:kafkajs|nats|pika|kafka|amqplib|bullmq|celery|@nats-io\/[\w.-]+|github\.com\/nats-io\/nats\.go)(?:[./]|$)/, 'messaging', 'Message delivery'],
   [/^(?:openai|anthropic|@openai\/|@anthropic-ai\/|@google\/genai)/, 'model', 'Model inference'],
   [/^(?:@aws-sdk\/|aws-sdk|boto3|@azure\/|@google-cloud\/)/, 'cloud', 'Cloud services'],
   [/^(?:@modelcontextprotocol\/sdk|mcp)(?:[./]|$)/, 'mcp', 'MCP integration'],
 ];
-const calls: readonly [RegExp, string, string, string][] = [
-  [/\bfetch\s*\(/, 'fetch', 'http', 'HTTP client'],
-  [/\bWebSocket\s*\(/, 'WebSocket', 'network', 'Network transport'],
-  [/\b(?:open|os\.Open|os\.WriteFile|File\.ReadAllText)\s*\(/, 'open', 'filesystem', 'File storage'],
+// A call signal is a fixed label, never a source expression or its arguments.
+type CallPattern = readonly [pattern: RegExp, label: string, kind: string, title: string, languages?: readonly string[]];
+const browser = ['JavaScript', 'TypeScript'];
+const calls: readonly CallPattern[] = [
+  [/(?<![\w$.])(?<!\.\s*)(?<!\b(?:function|async|static)\s+)(?:(?:window|globalThis|self)\.)?fetch\s*\(/u,
+    'fetch', 'http', 'HTTP client', browser],
+  [/\bnew\s+(?:(?:window|globalThis|self)\.)?WebSocket\s*\(/u, 'WebSocket', 'network', 'Network transport', browser],
+  [/\bnew\s+(?:(?:window|globalThis|self)\.)?EventSource\s*\(/u, 'EventSource', 'network', 'Network transport', browser],
+  [/(?<![\w.])(?<!\.\s*)(?<!\bdef\s+)(?:(?:builtins|io)\.)?open\s*\(/u, 'open', 'filesystem', 'File storage', ['Python']],
+  [/(?<![\w.])os\.(?:Open(?:File|Root)?|ReadFile|WriteFile|Create(?:Temp)?|Mkdir(?:All|Temp)?|ReadDir|Remove(?:All)?|Rename|Stat|Lstat)\s*\(/u,
+    'os file access', 'filesystem', 'File storage', ['Go']],
+  [/(?<![\w.])(?:System\.IO\.)?File\.(?:Open(?:Read|Write|Text)?|Create(?:Text)?|ReadAll(?:Bytes|Text|Lines)|WriteAll(?:Bytes|Text|Lines)|AppendAll(?:Text|Lines)|Copy|Move|Delete)(?:Async)?\s*\(/u,
+    'File access', 'filesystem', 'File storage', ['C#']],
   [/\b(?:process\.env|os\.environ|os\.getenv|os\.Getenv|System\.getenv|env::var)\b/, 'environment', 'configuration', 'Configuration'],
 ];
 
@@ -56,11 +69,7 @@ export function integration(ref: Reference): IntegrationType | undefined {
   return match ? { kind: match[1], name: match[2] } : undefined;
 }
 function* imports(language: string, line: string): Generator<string> {
-  if (language === 'JavaScript' || language === 'TypeScript') {
-    for (const found of line.matchAll(/(?:\bfrom\s*|\bimport\s*|\b(?:require|import)\s*\(\s*)["']([^"'\s]{1,200})["']/gu)) {
-      if (found[1]) yield found[1];
-    }
-  } else if (language === 'Python') {
+  if (language === 'Python') {
     const from = /^from\s+([.\w]+)\s+import\s+(.+)/u.exec(line);
     if (from?.[1]) {
       if (/^\.+$/u.test(from[1])) {
@@ -128,24 +137,50 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       bare += char;
       line += char;
     }
-    for (const specifier of go ? go.read(line, warnings) : imports(source.language, line.trim())) {
-      if (specifier.length > 200 || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
-      yield { specifier, line: index + 1, call: false };
+    if (source.language === 'JavaScript' || source.language === 'TypeScript') {
+      yield* jsImports(line, index + 1);
+    } else {
+      for (const specifier of go ? go.read(line, warnings) : imports(source.language, line.trim())) {
+        if (specifier.length > 200 || specifier.includes('://') || specifier.includes('..//') || specifier.startsWith('/')) continue;
+        yield { specifier, line: index + 1, call: false };
+      }
     }
-    for (const [pattern, specifier] of calls) {
-      if (pattern.test(bare)) yield { specifier, line: index + 1, call: true };
+    for (const [pattern, specifier, , , languages] of calls) {
+      if ((!languages || languages.includes(source.language)) && pattern.test(bare)) {
+        yield { specifier, line: index + 1, call: true };
+      }
     }
   }
   if (go?.incomplete) warnings.add('Incomplete Go import declaration');
 }
 const jsExtensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+function unresolved(file: string): NonNullable<DependencyEdge['resolutionReason']> {
+  if (excludedPath(file)) return 'excluded';
+  if (/\.(?:json|css|d\.[cm]?ts)$/iu.test(file)) return 'unsupported';
+  return 'missing';
+}
+
 export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
-  if (source.language === 'Go') return packages.resolve(source, ref);
+  if (source.language === 'Go') {
+    const edge = packages.resolve(source, ref);
+    if (edge.kind !== 'unresolved') return edge;
+    const path = source.goModule ? ref.specifier.slice(source.goModule.name.length + 1) : ref.specifier;
+    return { ...edge, resolutionReason: excludedPath(path) ? 'excluded' : 'missing' };
+  }
   const { specifier, line } = ref;
   const from = source.path;
   const dir = posix.dirname(from);
   const relative = specifier.startsWith('.');
   const candidates: string[] = [];
+  const pkg = source.jsPackage;
+  if (pkg && (specifier === pkg.name || specifier.startsWith(pkg.name + '/'))) {
+    const file = pkg.exports.get(specifier)?.[ref.condition ?? 'import'];
+    if (file && paths.has(file)) return { from, line, to: file, kind: 'local', specifier };
+    return {
+      from, line, to: specifier, kind: 'unresolved', specifier,
+      resolutionReason: file ? unresolved(file) : 'unsupported',
+    };
+  }
   if ((source.language === 'JavaScript' || source.language === 'TypeScript') && relative) {
     const file = posix.join(dir, specifier);
     candidates.push(file);
@@ -166,5 +201,7 @@ export function dependency(source: Source, ref: Reference, paths: ReadonlySet<st
     candidates.push(file, 'src/' + file, 'src/main/java/' + file, 'src/main/kotlin/' + file);
   }
   const local = candidates.find(path => paths.has(path));
-  return { from, to: local ?? specifier, kind: local ? 'local' : relative ? 'unresolved' : 'external', line };
+  if (local) return { from, to: local, kind: 'local', line };
+  if (relative) return { from, to: specifier, kind: 'unresolved', line, resolutionReason: unresolved(posix.join(dir, specifier)) };
+  return { from, to: specifier, kind: 'external', line };
 }

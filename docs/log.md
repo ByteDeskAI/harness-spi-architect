@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Documented [contract reuse and import coverage](getting-started/analysis.md) in Architect 0.2.0, including package exports, Preact, browser streams and language-specific file access.
+
 - Prepared Architect 0.1.2 with [Go package discovery](getting-started/analysis.md) and matching launchers for all three hosts.
 
 - Added [Go package resolution](getting-started/analysis.md) to dependency maps, cycle checks, contract ranking, governance and Studio. Missing in-module packages now flag incomplete coverage.

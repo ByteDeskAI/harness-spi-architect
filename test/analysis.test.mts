@@ -68,7 +68,10 @@ test('attributes forbidden local and package imports without confusing unresolve
   ]);
   assert.equal(result.edges[1]?.kind, 'unresolved');
   assert.ok(result.recommendations.some(candidate => candidate.title === 'external/index.mts'));
-  assert.equal(checkGovernance(result, [{ from: 'external/**', to: 'core/**' }]).ok, true);
+  const inverse = [{ from: 'external/**', to: 'core/**' }];
+  assert.deepEqual(checkGovernance(result, inverse), { ok: false, truncated: true, violations: [] });
+  write('core/missing.mjs', 'export {};');
+  assert.equal(checkGovernance(analyze(root), inverse).ok, true);
   assert.throws(() => checkGovernance(result, [{ from: '../*', to: '**' }]), /Invalid dependency rule/u);
 });
 

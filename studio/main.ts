@@ -40,8 +40,12 @@ function render(report: Snapshot): void {
     body.append(list(report.recommendations, c => {
       const item = el('article');
       const title = el('h3', '', c.title);
-      title.append(el('span', 'badge', 'Score ' + c.score));
+      title.append(el('span', 'badge', (c.action ? c.action + ' · ' : '') + 'Score ' + c.score));
       item.append(title, el('code', '', c.id), el('p', '', c.rationale));
+      if (c.evidence.some(e => e.file === 'capabilities.json')) {
+        item.append(references(c.evidence, openFile));
+        return item;
+      }
       const steps = el('ol');
       for (const task of [
         'Review the referenced calls and record representative success and failure fixtures.',
@@ -88,7 +92,8 @@ function render(report: Snapshot): void {
       return item;
     }, 'No cycles detected in resolved imports.'));
     body.append(el('h3', 'label', 'Unresolved · ' + unknown.length),
-      list(unknown, edge => references([{ file: edge.from, line: edge.line, symbol: edge.to }], openFile), 'No unresolved imports recorded.'));
+      list(unknown, edge => references([{ file: edge.from, line: edge.line,
+        symbol: edge.to + (edge.resolutionReason ? ' · ' + edge.resolutionReason : '') }], openFile), 'No unresolved imports recorded.'));
     return body;
   }
   const renderers: Record<View, (file?: string) => HTMLElement> = {
@@ -120,7 +125,7 @@ function render(report: Snapshot): void {
   element('stack').textContent = [...report.languages, ...report.frameworks].join(' · ');
   const alerts = element('alerts');
   alerts.replaceChildren();
-  if (report.truncated) alerts.append(el('p', '', 'Scan limit reached. These results cover only part of the workspace.'));
+  if (report.truncated) alerts.append(el('p', '', 'Coverage is incomplete. Review the scan warnings before relying on these results.'));
   if (report.warnings.length) alerts.append(disclosure('Scan warnings · ' + report.warnings.length,
     list(report.warnings, warning => el('p', '', warning), '')));
   element('workspace').hidden = false;

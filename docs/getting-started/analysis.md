@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T20:06:00Z"
-stale_after: "2027-06-12T20:06:00Z"
+  at: "2026-12-12T20:17:00Z"
+stale_after: "2027-06-12T20:17:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -49,7 +49,13 @@ The scanner resolves the JavaScript extension to the TypeScript source when ther
 | Cycle | Review the group of mutually reachable modules. Break the dependency at a stable interface. The list order does not describe a call sequence. |
 | Integration | Confirm a likely boundary such as HTTP, database access or process execution. An import alone cannot establish runtime behavior. |
 
-The dependency diagram shows up to 80 distinct edges. Solid arrows indicate resolved local imports. Dashed arrows indicate external or unresolved imports. The context diagram groups integrations around the application. Use the edge list for the complete set of reported dependencies.
+The dependency diagram shows up to 80 distinct edges, prioritizing cycle paths and local application imports. Solid arrows indicate resolved local imports. Dashed arrows indicate external or unresolved imports. The context diagram groups integrations around the application. Use the edge list for the complete set of reported dependencies.
+
+## Trace a JavaScript package
+
+For JavaScript and TypeScript self references, Architect uses the nearest `package.json` and looks up literal package exports. A resolved edge retains the original `specifier` and points to an inventoried file. Either target spelling works in governance. The scanner supports direct strings and common `import`, `require`, `types`, `node` and `default` conditions. Check wildcard exports, arrays and custom conditions manually. The scanner never opens paths supplied by an export.
+
+Framework detection includes React and Preact. Integration evidence includes scoped NATS imports, browser event streams, WebSockets and language-specific filesystem operations. A generic JavaScript method named `open` cannot establish file access.
 
 ## Trace a Go import
 
@@ -77,7 +83,15 @@ This static scan does not run Go, evaluate build constraints, follow `replace` d
 
 ## Choose the first contract
 
-Start with a module used by several callers or one that participates in a cycle. The scanner ranks up to 50 candidates using caller count, cycle membership and observed integration signals. A score helps prioritize review. It is neither a probability nor a security rating.
+Inspect the root `capabilities.json` declarations first. The `analyze`, `assess` and `design` reports show the declared offers and demands, with line numbers. The highest-ranked suggestions appear in Studio. Scores order the review. They cannot establish safety, conformance or runtime availability.
+
+| Action | Interpretation |
+| --- | --- |
+| `reuse` | An enabled offer declares a version consistent with its channel, covers requested version ranges and lists the required features from the pinned catalog and local demands. Confirm the implementation and transport before relying on it. |
+| `review` | Check a declaration, an existing catalog contract, or a shared implementation. A missing version, disabled provider or feature gap needs attention. |
+| `propose` | Review a possible integration boundary against existing adapters and project-specific contracts. |
+
+The scanner groups multiple declarations of the same contract into one recommendation. A declared `agent-messaging@1` takes precedence over a generic delivery port. A declared `policy-guard@1` replaces the duplicate policy suggestion. For modules, the score weights cycles, distinct callers, the spread of callers across directories and evidence of network, process or file access. Test and fixture paths stay available in the graph and governance but do not raise production rankings. The list contains at most 50 candidates, each with source evidence.
 
 - A `local/` candidate is a proposed application contract. Validate the operation name and expected inputs, outputs and failure behavior with the owning team.
 - A `policy-guard@1` suggestion points to a potential file write, command or network decision. Review whether that operation needs enforcement.
@@ -108,11 +122,13 @@ The scanner recognizes common literal imports in JavaScript, TypeScript, Python,
 
 The scanner skips symlinks, multiply linked files, common build and dependency directories, `.harness-spi`, binary files and common secret filenames. It reads a restricted set of path patterns from nested `.gitignore`, `.ignore` and `.harness-spiignore` files. Use simple globs and negation. Unsupported or unreadable rules cause the affected subtree to be skipped with a warning. Explicitly exclude sensitive source directories. Filename checks cannot identify every secret.
 
+The `unresolved` counts group imports by `resolutionReason`. An `excluded` path matches a protected filename or directory. An `unsupported` target can be an asset such as CSS or JSON, a type declaration or an unsupported package export. A `missing` target has no match in the admitted inventory and may be ignored. Exclusions, missing source, unsupported package exports and unreadable manifests flag incomplete coverage. Plain asset references alone do not prevent a passing source governance check.
+
 | Scan limit | Maximum |
 | --- | --- |
 | Source files | 2,000 |
-| Individual source file or `go.mod` | 384 KiB |
-| Total source and Go module text | 12 MiB |
+| Individual source file, `go.mod`, `package.json` or root `capabilities.json` | 384 KiB |
+| Total source and manifest text | 12 MiB |
 | Directory entries | 25,000 |
 | Nested directories | 20 levels |
 | Source line length | 4,096 characters |

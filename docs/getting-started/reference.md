@@ -6,15 +6,15 @@ status: stable
 tags: [harness-spi-architect, reference]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-12T20:17:00Z"
+stale_after: "2027-06-12T20:17:00Z"
 ---
 
 From a checkout use `node scripts/architect.mts <command> --root <directory>`. For MCP, prefix the command with `architect_` and pass the same JSON object. The server selects the workspace. Run `help` for full JSON schemas. The MCP profile is a minimum grant. See [how the profiles work](security.md).
 
 | Command | Profile | Required fields | Behavior |
 | --- | --- | --- | --- |
-| `analyze` | `inspect` | None | Map source dependencies, integrations, cycles, evidence and contract candidates. Does not execute workspace code. |
+| `analyze` | `inspect` | None | Map dependencies, integrations, cycles and declared capabilities. Rank contract candidates without executing workspace code. |
 | `extract` | `inspect` | `name`, `source`, `symbol` | Infer a private draft from a TypeScript async export. Replace placeholder examples before use. |
 | `generate` | `inspect` | `spec`, `language` | Generate a typed SDK and examples in memory from a local contract specification. |
 | `portfolio` | `inspect` | `projects` | Inspect explicitly named direct child checkouts and compare contract declarations. |

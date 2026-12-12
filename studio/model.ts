@@ -2,10 +2,16 @@ import { goPackagePath } from '../lib/analysis-go.mts';
 
 // Validate the projection consumed by the view at both JSON and MCP boundaries.
 export interface FileInfo { path: string; language: string; lines: number }
-export interface Edge { from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string }
+export interface Edge {
+  from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string;
+  resolutionReason?: 'excluded' | 'unsupported' | 'missing';
+}
 export interface Evidence { file: string; line: number; symbol: string }
 interface Integration { name: string; kind: string; evidence: Evidence[] }
-interface Candidate { id: string; title: string; rationale: string; score: number; evidence: Evidence[] }
+interface Candidate {
+  id: string; title: string; rationale: string; score: number; evidence: Evidence[];
+  action?: 'reuse' | 'review' | 'propose';
+}
 export interface Snapshot {
   files: FileInfo[]; edges: Edge[]; cycles: string[][]; recommendations: Candidate[];
   integrations: Integration[]; languages: string[]; frameworks: string[]; warnings: string[]; truncated: boolean;
@@ -28,8 +34,11 @@ export function isSnapshot(data: unknown): data is Snapshot {
     && entries(data.files, f => typeof f.path === 'string' && typeof f.language === 'string' && Number.isSafeInteger(f.lines))
     && entries(data.edges, e => typeof e.from === 'string' && typeof e.to === 'string' && Number.isSafeInteger(e.line)
       && (e.specifier === undefined || typeof e.specifier === 'string')
+      && (e.resolutionReason === undefined || e.resolutionReason === 'excluded'
+        || e.resolutionReason === 'unsupported' || e.resolutionReason === 'missing')
       && (e.kind === 'local' || e.kind === 'external' || e.kind === 'unresolved'))
     && entries(data.recommendations, c => typeof c.id === 'string' && typeof c.title === 'string'
+      && (c.action === undefined || c.action === 'reuse' || c.action === 'review' || c.action === 'propose')
       && typeof c.rationale === 'string' && Number.isFinite(c.score) && evidence(c.evidence))
     && entries(data.integrations, i => typeof i.name === 'string' && typeof i.kind === 'string' && evidence(i.evidence));
 }

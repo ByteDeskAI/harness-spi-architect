@@ -3,15 +3,18 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, read
 import { join, posix, resolve } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { parseGoModule, type GoModule } from './analysis-go.mts';
+import { parseJsPackage, type JsPackage } from './analysis-js.mts';
 
 export interface Source {
   readonly path: string;
   readonly language: string;
   readonly text: string;
   readonly goModule?: GoModule;
+  readonly jsPackage?: JsPackage;
 }
 export interface Inventory {
   readonly sources: readonly Source[];
+  readonly capabilitiesText?: string;
   readonly warnings: readonly string[];
   readonly truncated: boolean;
 }
@@ -39,6 +42,10 @@ const maxEntries = 25_000;
 const maxDepth = 20;
 const ignoreFiles = ['.gitignore', '.ignore', '.harness-spiignore'];
 const decoder = new TextDecoder('utf-8', { fatal: true });
+
+export function excludedPath(path: string): boolean {
+  return path.split('/').some(name => excluded.has(name.toLowerCase()) || sensitive.test(name));
+}
 
 // Deliberately support path globs only, without shell expressions, brace expansion or regex evaluation.
 export function pathMatches(file: string, pattern: string): boolean {
@@ -101,9 +108,25 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
   if (!lstatSync(base).isDirectory()) throw new Error('Analysis requires a directory, not a symlink or file');
   const sources: Source[] = [];
   const warnings = new Set<string>();
+  let capabilitiesText: string | undefined;
   let bytes = 0;
   let remaining = maxEntries;
-  function walk(parent: string, inherited: readonly IgnoreRule[], depth: number, enclosing?: GoModule): void {
+  function metadata(parent: string, entry: Dirent, rules: readonly IgnoreRule[]): string | undefined {
+    const file = parent + entry.name;
+    if (entry.isFile() && file.length <= 512 && !ignored(file, false, rules)) {
+      try {
+        const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
+        if (text !== null) {
+          bytes += Buffer.byteLength(text);
+          return text;
+        }
+      } catch { /* Keep file contents and system diagnostics out of reports. */ }
+    }
+    warnings.add('Skipped or unreadable ' + entry.name + ' limits analysis');
+    return undefined;
+  }
+  function walk(parent: string, inherited: readonly IgnoreRule[], depth: number,
+    enclosing?: GoModule, nearest?: JsPackage): void {
     if (depth > maxDepth || remaining <= 0) { warnings.add('Directory traversal limit reached'); return; }
     const entries: Dirent[] = [];
     try {
@@ -136,30 +159,33 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
       warnings.add('Directory skipped because ignore rules could not be evaluated safely');
       return;
     }
+    const capabilities = !parent && entries.find(entry => entry.name === 'capabilities.json');
+    if (capabilities) capabilitiesText = metadata(parent, capabilities, rules);
+    // Never inherit a parent module across a linked, ignored or unreadable manifest.
     let goModule = enclosing;
     const manifest = entries.find(entry => entry.name === 'go.mod');
     if (manifest) {
-      // Even an unreadable nested manifest ends the enclosing module's scope.
-      goModule = undefined;
-      const file = parent + manifest.name;
-      if (manifest.isFile() && file.length <= 512 && !ignored(file, false, rules)) {
-        try {
-          const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
-          if (text !== null) {
-            bytes += Buffer.byteLength(text);
-            goModule = parseGoModule(posix.dirname(file), text);
-          }
-        } catch { /* Report the incomplete boundary without disclosing file contents. */ }
+      const text = metadata(parent, manifest, rules);
+      goModule = text === undefined ? undefined : parseGoModule(posix.dirname(parent + manifest.name), text);
+      if (text !== undefined && !goModule) warnings.add('Invalid go.mod limits Go package resolution');
+    }
+    let jsPackage = nearest;
+    const pkg = entries.find(entry => entry.name === 'package.json');
+    if (pkg) {
+      jsPackage = undefined;
+      const text = metadata(parent, pkg, rules);
+      if (text !== undefined) {
+        try { jsPackage = parseJsPackage(posix.dirname(parent + pkg.name), text); }
+        catch { warnings.add('Invalid package.json limits package resolution'); }
       }
-      if (!goModule) warnings.add('Skipped or invalid go.mod limits Go package resolution');
     }
     entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
     for (const entry of entries) {
       const { name } = entry;
       const file = parent + name;
-      if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink() || excluded.has(name.toLowerCase()) || sensitive.test(name)
+      if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink() || excludedPath(name)
         || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) continue;
-      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule); continue; }
+      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule, jsPackage); continue; }
       if (!entry.isFile() || /(?:\.min\.[cm]?js|\.d\.[cm]?ts|\.generated\.[^.]+)$/iu.test(name)) continue;
       const language = extensions.get(posix.extname(name).toLowerCase());
       if (!language) continue;
@@ -168,10 +194,17 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
         const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
         if (text === null) { warnings.add('Oversized, linked or binary source skipped'); continue; }
         bytes += Buffer.byteLength(text);
-        sources.push({ path: file, language, text, ...(language === 'Go' && goModule ? { goModule } : {}) });
+        sources.push({
+          path: file, language, text,
+          ...(language === 'Go' && goModule ? { goModule } : {}),
+          ...((language === 'JavaScript' || language === 'TypeScript') && jsPackage ? { jsPackage } : {}),
+        });
       } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
     }
   }
   walk('', [], 0);
-  return { sources, warnings: [...warnings], truncated: warnings.size > 0 };
+  return {
+    sources, warnings: [...warnings], truncated: warnings.size > 0,
+    ...(capabilitiesText !== undefined ? { capabilitiesText } : {}),
+  };
 }

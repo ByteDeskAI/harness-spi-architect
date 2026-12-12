@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -38,7 +38,7 @@
     {
       "kind": "MCP",
       "name": "architect_analyze",
-      "summary": "Trace imports and dependency cycles across files and Go packages. Review ranked contract suggestions with source locations."
+      "summary": "Review declared SPI contracts before proposing new boundaries. Trace package imports, cycle paths, integration signals and coverage gaps to source locations."
     },
     {
       "kind": "MCP",
@@ -170,6 +170,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "summary": "Prioritize declared SPI contracts, resolve JavaScript package self references, explain coverage gaps and rank boundaries using cycles, coupling and integration evidence."
+    },
     {
       "version": "0.1.2",
       "date": "2026-12-12",

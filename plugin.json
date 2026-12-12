@@ -1,5 +1,5 @@
 {
   "name": "harness-spi-architect",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts."
 }

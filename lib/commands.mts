@@ -35,8 +35,11 @@ interface Design {
   readonly controls: readonly string[];
   readonly dependencies: readonly string[];
   readonly requiresHost: boolean;
+  readonly guidance: string;
 }
 interface Assessment {
+  readonly declarations: Analysis['declarations'];
+  readonly unresolved: Analysis['unresolved'];
   readonly fileCount: number;
   readonly dependencyCount: number;
   readonly cycles: Analysis['cycles'];
@@ -56,6 +59,7 @@ interface Catalog {
   readonly contracts: readonly CatalogEntry[];
 }
 interface MapReport extends Diagrams {
+  readonly unresolved: Analysis['unresolved'];
   readonly warnings: readonly string[];
   readonly truncated: boolean;
 }
@@ -94,6 +98,8 @@ function rule(value: unknown): DependencyRule {
 }
 function assess(scan: Analysis): Assessment {
   return {
+    declarations: scan.declarations,
+    unresolved: scan.unresolved,
     fileCount: scan.files.length,
     dependencyCount: scan.edges.length,
     cycles: scan.cycles,
@@ -112,6 +118,9 @@ function design(scan: Analysis): DesignReport {
       boundary,
       pattern: external ? 'Isolated provider via host transport' : 'Trusted injected provider',
       requiresHost: external,
+      guidance: external
+        ? 'External imports include standard libraries. Apply host isolation to separately operated or untrusted providers.'
+        : 'Check ownership and privileges before injecting a local implementation. Keep private helpers direct.',
       dependencies: [...new Set(selected.map((e) => e.to))].sort(),
       controls: [
         'Authenticated caller',
@@ -185,7 +194,7 @@ export function execute(command: string, args: Fields, ws: Workspace): Report {
     case 'studio':
       return scan;
     case 'map':
-      return { ...scan.diagrams, truncated: scan.truncated, warnings: scan.warnings };
+      return { ...scan.diagrams, unresolved: scan.unresolved, truncated: scan.truncated, warnings: scan.warnings };
     case 'assess':
       return assess(scan);
     case 'design':

@@ -6,8 +6,8 @@ status: stable
 tags: [portfolio, architecture, dependencies, contracts]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-12T20:17:00Z"
+stale_after: "2027-06-12T20:17:00Z"
 ---
 
 A checkout service consumes pricing and inventory contracts. Before changing either provider, use a portfolio scan to find the projects that declare a dependency and the versions they request.
@@ -64,4 +64,4 @@ Disabled offers cannot satisfy a dependency. A `local/` contract is private to i
 
 The report uses declarations and [static source analysis](analysis.md). It does not contact a registry, run providers or verify live bindings. The source scanner skips hidden entries in portfolio mode. Normal scan limits apply to each checkout. Each manifest can declare up to 64 offers and 64 demands. Narrow the selection if comparisons exceed 2,048 matching offer and demand pairs. Invalid declaration data stops the scan.
 
-Inspect a consumer’s actual import sites and review its fixtures before planning a change. Verify compatibility with conformance tests before switching implementations.
+Each offer and demand records the line of its contract key. Feature and transport lists support up to 64 identifiers each, with up to 100 characters per identifier. The single-project [analysis](analysis.md) checks required features for reuse suggestions. Portfolio compatibility reports compare versions. Inspect actual import sites and test operations before switching implementations.

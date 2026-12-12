@@ -1,4 +1,5 @@
-import { posix } from 'node:path';
+import { productionFile, rank } from './analysis-rank.mts';
+import { parseDeclarations, type Declarations } from './declarations.mts';
 import { inventory, pathMatches, validGlob, type ScanOptions } from './analysis-scan.mts';
 import { GoPackages, goPackagePath } from './analysis-go.mts';
 import { dependency, framework, integration, references, type DependencyEdge, type IntegrationType } from './analysis-languages.mts';
@@ -9,13 +10,21 @@ export interface Evidence { readonly file: string; readonly line: number; readon
 export interface Integration extends IntegrationType { readonly evidence: readonly Evidence[] }
 export interface ContractCandidate {
   readonly id: string;
+  readonly action: 'reuse' | 'review' | 'propose';
   readonly title: string;
   readonly score: number;
   readonly rationale: string;
   readonly evidence: readonly Evidence[];
 }
 export interface Diagrams { readonly dependencies: string; readonly context: string }
+export interface Coverage {
+  readonly excluded: number;
+  readonly unsupported: number;
+  readonly missing: number;
+}
 export interface Analysis {
+  readonly declarations: Declarations | null;
+  readonly unresolved: Coverage;
   readonly languages: readonly string[];
   readonly frameworks: readonly string[];
   readonly files: readonly SourceFile[];
@@ -81,55 +90,7 @@ function cycleGroups(edges: readonly DependencyEdge[]): string[][] {
   return groups;
 }
 
-function rank(integrations: readonly Integration[], edges: readonly DependencyEdge[], cycles: readonly string[][]): ContractCandidate[] {
-  const results: ContractCandidate[] = [];
-  const guarded: Evidence[] = [];
-  for (const { kind, name, evidence } of integrations) {
-    const consumers = new Set(evidence.map(item => item.file)).size;
-    if (['http', 'network', 'process', 'filesystem'].includes(kind)) guarded.push(...evidence.slice(0, 4));
-    results.push({
-      id: 'local/' + kind + '-port@1', title: name, score: Math.min(95, 55 + consumers * 8 + evidence.length),
-      rationale: 'Isolate ' + name.toLowerCase() + ' behind a typed port. Observed in ' + consumers + ' file(s).',
-      evidence: evidence.slice(0, 8),
-    });
-  }
-  if (guarded.length) results.push({
-    id: 'policy-guard@1', title: 'File write, command and network policy', score: 90,
-    rationale: 'Check which operations need fail-closed policy decisions before dispatch. Imports alone do not prove execution.',
-    evidence: guarded.slice(0, 8),
-  });
-  const inbound = new Map<string, Map<string, Evidence>>();
-  const cyclic = new Set(cycles.flat());
-  const packages = new Set<string>();
-  for (const edge of edges) {
-    if (edge.kind !== 'local') continue;
-    if (edge.specifier) packages.add(edge.to);
-    if (!inbound.has(edge.to)) inbound.set(edge.to, new Map());
-    inbound.get(edge.to)?.set(graphSource(edge.from), {
-      file: edge.from, line: edge.line, symbol: edge.specifier ?? edge.to,
-    });
-  }
-  const ids = new Set(results.map(item => item.id));
-  for (const [file, callers] of inbound) {
-    const name = packages.has(file) ? (file === '.' ? 'root' : file) : file.slice(0, -posix.extname(file).length);
-    const stem = name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').slice(-44).replace(/^-|-$/gu, '');
-    const base = 'local/module-' + (stem || 'service');
-    let id = base + '@1';
-    for (let i = 2; ids.has(id); i++) id = base + '-' + i + '@1';
-    ids.add(id);
-    results.push({
-      id, title: file, score: Math.min(99, 45 + callers.size * 5 + (cyclic.has(file) ? 30 : 0)),
-      rationale: cyclic.has(file) ? 'Invert this dependency to break a cycle.'
-        : callers.size === 1 ? 'Review the direct import before replacing this implementation.'
-        : packages.has(file) ? 'Review this Go package imported by ' + callers.size + ' packages.'
-        : 'Encapsulate a module shared by ' + callers.size + ' callers.',
-      evidence: [...callers.values()].slice(0, 8),
-    });
-  }
-  return results.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, 50);
-}
-
-function render(edges: readonly DependencyEdge[], integrations: readonly Integration[]): Diagrams {
+function render(edges: readonly DependencyEdge[], integrations: readonly Integration[], cycles: readonly string[][]): Diagrams {
   const nodes = new Map<string, string>();
   const definitions = ['flowchart LR'];
   const links = new Set<string>();
@@ -143,7 +104,15 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
     definitions.push('  ' + id + '["' + safe + '"]');
     return id;
   }
-  for (const edge of edges) {
+  // Give cycle paths and application imports priority in the limited Mermaid preview.
+  const cyclic = new Set(cycles.flat());
+  function priority(edge: DependencyEdge): number {
+    if (!productionFile(edge.from)) return 3;
+    if (edge.kind !== 'local') return 2;
+    return cyclic.has(graphSource(edge.from)) && cyclic.has(edge.to) ? 0 : 1;
+  }
+  const ordered = edges.map(edge => ({ edge, order: priority(edge) })).sort((a, b) => a.order - b.order);
+  for (const { edge } of ordered) {
     if (links.size >= 80) break;
     links.add('  ' + node(graphSource(edge.from)) + (edge.kind === 'local' ? ' --> ' : ' -.-> ') + node(edge.to, edge.kind));
   }
@@ -160,6 +129,10 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const paths = new Set(snapshot.sources.map(source => source.path));
   const packages = new GoPackages(snapshot.sources);
   const warnings = new Set(snapshot.warnings);
+  let declarations: Declarations | null = null;
+  try { declarations = parseDeclarations(snapshot.capabilitiesText); }
+  catch { warnings.add('Invalid capabilities.json. Unable to inspect contract declarations'); }
+  const unresolved = { excluded: 0, unsupported: 0, missing: 0 };
   const languages = new Set<string>();
   const frameworks = new Set<string>();
   const files: SourceFile[] = [];
@@ -176,8 +149,12 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
       evidence.push(location);
       if (!ref.call) {
         const edge = dependency(source, ref, paths, packages);
-        if (source.language === 'Go' && edge.kind === 'unresolved') {
-          warnings.add('Some Go imports have no matching package in the scanned module');
+        if (edge.kind === 'unresolved') {
+          const reason = edge.resolutionReason ?? 'missing';
+          unresolved[reason]++;
+          if (reason === 'excluded') warnings.add('Excluded paths limit import coverage');
+          if (reason === 'missing') warnings.add('Some imports have no matching target in the source inventory');
+          if (reason === 'unsupported' && edge.specifier) warnings.add('Unsupported package exports limit import coverage');
         }
         edges.push(edge);
         const detected = framework(ref.specifier);
@@ -196,7 +173,8 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const integrations = [...signals.values()];
   return {
     languages: [...languages].sort(), frameworks: [...frameworks].sort(), files, edges, cycles, integrations,
-    recommendations: rank(integrations, graph, cycles), diagrams: render(edges, integrations),
+    declarations, unresolved, recommendations: rank({ declarations, integrations, edges: graph, cycles }),
+    diagrams: render(edges, integrations, cycles),
     evidence, warnings: [...warnings], truncated: warnings.size > 0,
   };
 }

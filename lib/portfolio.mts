@@ -1,27 +1,11 @@
 // Read only the requested sibling checkouts. Claims describe declared contracts,
 // never runtime reachability, registration, feature coverage or trust.
 import { lstatSync } from 'node:fs';
-import { isValidContractId, isValidProviderId } from '../runtime/lib/paths.mts';
-import { contractVersionMatchesChannel, isValidSemver, isValidSemverRange, satisfiesSemver } from '../runtime/lib/semver.mts';
+import { contractVersionMatchesChannel, satisfiesSemver } from '../runtime/lib/semver.mts';
 import { analyze, type Evidence } from './analysis.mts';
-import { fields, parse, word, type Fields, type Workspace } from './workspace.mts';
+import { parseDeclarations, type Declarations, type Demand, type Offer } from './declarations.mts';
+import { fields, word, type Fields, type Workspace } from './workspace.mts';
 
-interface Offer {
-  readonly id: string | null;
-  readonly contract: string;
-  readonly contractVersion: string | null;
-  readonly enabled: boolean;
-}
-interface Demand {
-  readonly contract: string;
-  readonly contractRange: string | null;
-  readonly required: boolean | null;
-}
-interface Declarations {
-  readonly manifest: 'present' | 'absent';
-  readonly provides: readonly Offer[];
-  readonly consumes: readonly Demand[];
-}
 export interface ProjectSummary extends Declarations {
   readonly name: string;
   readonly files: number;
@@ -63,35 +47,10 @@ export interface Portfolio {
   readonly truncated: boolean;
 }
 
-function contract(id: unknown): string {
-  const ref = word(id, /^\S{1,200}$/u, 'contract');
-  if (!isValidContractId(ref)) throw new Error('Expected a contract channel');
-  return ref;
-}
-function entries(value: unknown): Fields[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 64) throw new Error('Expected up to 64 declarations');
-  return value.map((item: unknown) => fields(item));
-}
 function declarations(ws: Workspace, name: string): Declarations {
   const text = ws.current(name + '/capabilities.json');
-  if (text === null) return { manifest: 'absent', provides: [], consumes: [] };
   try {
-    const raw = parse(text);
-    const provides = entries(raw.provides).map((item): Offer => {
-      if (item.id !== undefined && !isValidProviderId(item.id)) throw new Error();
-      const version = item.contractVersion;
-      if (version !== undefined && (typeof version !== 'string' || version.length > 100 || !isValidSemver(version))) throw new Error();
-      if (item.enabled !== undefined && typeof item.enabled !== 'boolean') throw new Error();
-      return { id: item.id ?? null, contract: contract(item.contract), contractVersion: version ?? null, enabled: item.enabled !== false };
-    });
-    const consumes = entries(raw.consumes).map((item): Demand => {
-      const range = item.contractRange;
-      if (range !== undefined && (typeof range !== 'string' || !range.trim() || range.length > 160 || !isValidSemverRange(range))) throw new Error();
-      if (item.required !== undefined && typeof item.required !== 'boolean') throw new Error();
-      return { contract: contract(item.contract), contractRange: range ?? null, required: item.required ?? null };
-    });
-    return { manifest: 'present', provides, consumes };
+    return parseDeclarations(text ?? undefined);
   } catch {
     throw new Error('Invalid or oversized contract declarations in ' + name + '/capabilities.json');
   }
