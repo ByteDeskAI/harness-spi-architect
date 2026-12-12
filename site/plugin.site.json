@@ -98,7 +98,7 @@
     {
       "kind": "MCP",
       "name": "architect_plan",
-      "summary": "Review consumer edits, policy and file digests. Planning rejects changes that exceed rollback limits."
+      "summary": "Check async exports, then review consumer edits, policy and file digests. Planning rejects changes that exceed rollback limits."
     },
     {
       "kind": "MCP",

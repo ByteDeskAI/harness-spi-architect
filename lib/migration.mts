@@ -1,3 +1,4 @@
+import { requireAsyncExport } from './extract.mts';
 import fs from 'node:fs';
 import { generate, policy, relative, slug, validateSpec, type Binding, type Spec } from './blueprint.mts';
 import { digest, fields, format, parse, word, Workspace, type Change } from './workspace.mts';
@@ -69,9 +70,7 @@ function inputs(ws: Workspace, spec: Spec): FileHash[] {
   for (const file of [spec.source, spec.candidate]) {
     if (!file) continue;
     const text = ws.read(file);
-    if (!new RegExp('^export\\s+async\\s+function\\s+' + spec.symbol + '\\s*\\(', 'm').test(text)) {
-      throw new Error('Expected a named exported async function ' + spec.symbol + ' in ' + file);
-    }
+    requireAsyncExport(text, spec.symbol);
     list.push(snapshot(file, text));
   }
   return list;

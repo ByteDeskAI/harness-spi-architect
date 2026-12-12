@@ -161,7 +161,8 @@ interface Signature {
   readonly input: ShapeEvidence;
   readonly output: ShapeEvidence;
 }
-function signature(source: string, symbol: string): Signature {
+interface ExportHead { readonly reader: Reader; readonly line: number }
+function exportHead(source: string, symbol: string): ExportHead {
   const stream = tokens(source);
   const matches = stream.flatMap((item, index) =>
     item.depth === 0 && item.text === 'function' && stream[index + 1]?.text === symbol ? [index] : []);
@@ -173,6 +174,13 @@ function signature(source: string, symbol: string): Signature {
   if (reader.take('function').line !== modifier.line) unsupported('newline after async');
   reader.take(symbol);
   reader.take('(');
+  return { reader, line };
+}
+export function requireAsyncExport(source: string, symbol: string): void {
+  exportHead(source, symbol);
+}
+function signature(source: string, symbol: string): Signature {
+  const {reader,line}=exportHead(source,symbol);
   const parameter = reader.identifier().text;
   if (parameter === 'this') unsupported('explicit this parameters');
   reader.take(':');

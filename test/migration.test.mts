@@ -116,3 +116,12 @@ test('reject oversized receipts, generated TCK files and unsupported path length
   assert.throws(() => validateSpec({ ...example, source: 'a'.repeat(237) + '.mts' }), /source path/);
   assert.equal(ws.current('.harness-spi/pricing/receipt.json'), null);
 });
+
+test('planning cannot target exports that exist only inside comments or strings', (t) => {
+  const ws = exampleWorkspace(t);
+  const source = ws.read('legacy.mts');
+  for (const fake of ['/*\n' + source + '\n*/', '`\n' + source + '\n`']) {
+    fs.writeFileSync(ws.path('legacy.mts'), fake);
+    assert.throws(() => plan(ws, example), /expected one exported async function/);
+  }
+});
