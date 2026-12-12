@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2026-12-12
+
+- Protect the embedded framework version and integrity hashes when the marketplace updates its release number.
+
 ## 0.1.0 — 2026-12-12
 
 - Added local source maps, contract extraction, multi-project comparisons, governance checks and Studio.

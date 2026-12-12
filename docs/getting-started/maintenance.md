@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T18:49:00Z"
-stale_after: "2027-06-12T18:49:00Z"
+  at: "2026-12-12T18:56:00Z"
+stale_after: "2027-06-12T18:56:00Z"
 ---
 
 # Maintain the plugin and its runtime
@@ -27,7 +27,7 @@ The verification sequence checks Rulebook projections, deployment settings, type
 
 ## Upgrade Harness SPI
 
-`runtime.lock.json` records the upstream revision, release, file digests and executable flags. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
+`runtime.lock.json` records the upstream revision, release, file digests and executable flags. The pinning command marks only the nested npm package as non-publishable before hashing. This prevents the marketplace release job from stamping its version onto Harness SPI. Runtime implementation files are copied verbatim. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
 
 ```sh
 node scripts/pin-runtime.mts --source ../harness-spi --commit "$(git -C ../harness-spi rev-parse HEAD)"
