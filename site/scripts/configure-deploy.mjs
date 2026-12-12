@@ -372,8 +372,13 @@ const IGNORED_MAJOR_TOOLCHAIN_DEPS = [
   '@types/node',
 ];
 
-export function renderDependabotConfig({ sitePath = '.', hasRootPackageJson = true } = {}) {
+/**
+ * @param {import('./configure-deploy.mjs').DependabotConfigOptions} options
+ * @returns {string}
+ */
+export function renderDependabotConfig({ sitePath = '.', hasRootPackageJson = true, githubPackageDirs } = {}) {
   const siteRel = sitePath === '.' ? '.' : sitePath.replace(/^\/+|\/+$/g, '');
+  const authenticated = new Set(githubPackageDirs ?? [siteRel === '.' ? '/' : `/${siteRel}`]);
   const dirs = [];
   if (siteRel === '.') {
     dirs.push('/');
@@ -389,9 +394,7 @@ export function renderDependabotConfig({ sitePath = '.', hasRootPackageJson = tr
   const blocks = dirs
     .map(
       (dir) => `  - package-ecosystem: npm
-    directory: ${dir}
-    registries:
-      - github-packages
+    directory: ${dir}${authenticated.has(dir) ? '\n    registries:\n      - github-packages' : ''}
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
@@ -673,7 +676,18 @@ export function configureDeploy({
     );
 
     const dependabotPath = path.join(repoRoot, '.github', 'dependabot.yml');
-    write(dependabotPath, renderDependabotConfig({ sitePath: sitePathRel, hasRootPackageJson: hasRootPkg }));
+    const githubPackageDirs = [isSubdirSite ? `/${sitePathRel}` : '/'];
+    // Dependabot needs a registry mapping in each directory that requests credentials.
+    const rootNpmrc = path.join(repoRoot, '.npmrc');
+    if (isSubdirSite && hasRootPkg && fs.lstatSync(rootNpmrc, { throwIfNoEntry: false })?.isFile() &&
+        /^\s*@helms-ai:registry\s*=\s*https:\/\/npm\.pkg\.github\.com\/?\s*$/m.test(fs.readFileSync(rootNpmrc, 'utf8'))) {
+      githubPackageDirs.push('/');
+    }
+    write(dependabotPath, renderDependabotConfig({
+      sitePath: sitePathRel,
+      hasRootPackageJson: hasRootPkg,
+      githubPackageDirs,
+    }));
   }
 
   const validation = dryRun

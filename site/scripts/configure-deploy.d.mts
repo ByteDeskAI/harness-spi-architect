@@ -53,4 +53,10 @@ export function renderLocalSyncDepsWorkflow(opts?: {
   dirs?: string[];
   commitMode?: string;
 }): string;
-export function renderDependabotConfig(opts?: { sitePath?: string; hasRootPackageJson?: boolean }): string;
+export interface DependabotConfigOptions {
+  sitePath?: string;
+  hasRootPackageJson?: boolean;
+  githubPackageDirs?: readonly string[];
+}
+
+export function renderDependabotConfig(opts?: DependabotConfigOptions): string;

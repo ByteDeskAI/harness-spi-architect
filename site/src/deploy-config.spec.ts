@@ -163,6 +163,17 @@ describe('Local deployment configuration and validation', () => {
     }
   });
 
+  it('limits GitHub Packages authentication to mapped npm updates', () => {
+    const nested = renderDependabotConfig({ sitePath: 'site', hasRootPackageJson: true });
+    const [, root, site] = nested.split('  - package-ecosystem: npm\n');
+    expect(root).toContain('directory: /\n    schedule:');
+    expect(root).not.toContain('registries:');
+    expect(site).toContain('directory: /site\n    registries:\n      - github-packages');
+    expect(renderDependabotConfig()).toContain('directory: /\n    registries:\n      - github-packages');
+    const mapped = renderDependabotConfig({ sitePath: 'site', githubPackageDirs: ['/', '/site'] });
+    expect(mapped.match(/      - github-packages/g)).toHaveLength(2);
+  });
+
   it('renders dependabot.yml with weekly schedule, PR limit 3, grouped dev toolchain, and ignored major bumps', () => {
     const cfg = renderDependabotConfig({ sitePath: 'site', hasRootPackageJson: true });
     expect(cfg).toContain('directory: /');
