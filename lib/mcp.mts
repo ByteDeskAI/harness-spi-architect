@@ -57,9 +57,14 @@ function failure(message: string): ToolResult {
 // Caller-controlled arguments stay off the command line. The command comes from the static registry.
 function invoke(root: string, name: string, args: Fields): Promise<ToolResult> {
   const action = name.slice('architect_'.length);
+  // Switching runs up to five sequential provider/port checks, including
+  // confirmation before rollback. Leave the child time to restore a binding.
+  const suites = action === 'switch' ? 5 : action === 'verify' ? 2 :
+    action === 'compare' || action === 'benchmark' ? 3 : 0;
+  const timeout = suites ? 20_000 + suites * 62_000 : 60_000;
   return new Promise(resolve => {
     const child = execFile(process.execPath, [script, action, '--root', root, '--stdin'], {
-      cwd: root, windowsHide: true, maxBuffer: maxReport, timeout: 60_000, killSignal: 'SIGKILL',
+      cwd: root, windowsHide: true, maxBuffer: maxReport, timeout, killSignal: 'SIGKILL',
       encoding: 'utf8', env: { ...process.env, ARCHITECT_ROOT: root },
     }, (err, stdout) => {
       if (err?.killed || err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {

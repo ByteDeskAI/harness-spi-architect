@@ -101,6 +101,13 @@ function rewrite(spec: Spec, file: string, text: string, reverse = false): Edit 
   lines[index] = lines[index]!.replace(from, to);
   return { text: lines.join('\n'), detail: { file, line: index + 1, from, to } };
 }
+function assertReversible(changes: readonly Change[]): void {
+  for (const { file, after } of changes) {
+    if (after !== null && Buffer.byteLength(after) > 1_048_576) {
+      throw new Error('Migration would exceed the 1 MiB rollback limit at ' + file);
+    }
+  }
+}
 function build(ws: Workspace, spec: Spec): Build {
   const deps = inputs(ws, spec);
   if (fs.existsSync(ws.path('.harness-spi/' + spec.name)))
@@ -121,6 +128,7 @@ function build(ws: Workspace, spec: Spec): Build {
   }
   const record: Receipt = { version: 1, spec, binding: 'baseline', inputs: deps, original };
   changes.push({ file: receiptFile(spec.name), before: null, after: format(record) });
+  assertReversible(changes);
   const files = changes.map((c) => snapshot(c.file, c.after!));
   const planId = digest(JSON.stringify([ws.root, record, files]));
   return {
@@ -260,6 +268,7 @@ export function switchProvider(ws: Workspace, name: string, target: unknown): Ou
     before: current.raw,
     after: format({ ...current.receipt, binding: target }),
   });
+  assertReversible(changes);
   ws.commit(changes);
   try {
     const confirmed = check(ws, name, 'verify');

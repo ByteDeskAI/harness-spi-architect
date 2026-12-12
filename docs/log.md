@@ -2,4 +2,6 @@
 
 ## 2026-12-12
 
+- Enforced per-file limits at planning and switching so the [rollback command](getting-started/migration.md) can read every managed file.
+
 - Introduced [Architect](getting-started/overview.md) 0.1.0 with a pinned Harness SPI runtime and three host launchers. Added [analysis](getting-started/analysis.md), [typed migration](getting-started/migration.md), [isolation](getting-started/isolation.md), [SDK generation](getting-started/generation.md), [portfolio](getting-started/portfolio.md), Studio and [tool reference](getting-started/reference.md) guides.

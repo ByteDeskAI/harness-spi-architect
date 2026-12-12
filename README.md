@@ -13,6 +13,6 @@ node scripts/architect.mts analyze --root examples/quote
 node scripts/architect.mts plan --root examples/quote --input examples/quote/plan.json
 ```
 
-[Documentation](https://harness-spi-architect.helms.ai/docs) · [Install and configure](docs/getting-started/installation.md) · [Run the migration](docs/getting-started/migration.md) · [Access and trust](docs/getting-started/security.md) · [Tool reference](docs/getting-started/reference.md)
+[Documentation](https://harness-spi-architect.helms.ai/docs) · [Install and configure](https://harness-spi-architect.helms.ai/docs/getting-started/installation) · [Run the migration](https://harness-spi-architect.helms.ai/docs/getting-started/migration) · [Access and trust](https://harness-spi-architect.helms.ai/docs/getting-started/security) · [Tool reference](https://harness-spi-architect.helms.ai/docs/getting-started/reference)
 
 Start MCP with `node scripts/architect.mts mcp --root /absolute/project`. The default profile is inspect. Review source and fixtures before enabling writes or executing providers.

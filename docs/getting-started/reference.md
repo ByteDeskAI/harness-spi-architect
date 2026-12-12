@@ -24,7 +24,7 @@ From a checkout use `node scripts/architect.mts <command> --root <directory>`. F
 | `assess` | `inspect` | None | Rank contract opportunities and summarize evidence and coverage. |
 | `design` | `inspect` | None | Compare internal and isolated integration designs using observed source evidence. |
 | `catalog` | `inspect` | None | List pinned SPI contracts and operations offline. |
-| `studio` | `inspect` | None | Open an interactive dependency map and explore trust boundaries. |
+| `studio` | `inspect` | None | Open the interactive map via MCP Apps. The CLI returns the same analysis as JSON. |
 | `document` | `write` | None | Write an offline report at .harness-spi/report.html. Refuses to overwrite. |
 | `govern` | `inspect` | `rules` | Check forbidden direct imports. Partial scans fail the check. |
 | `contract` | `inspect` | `name`, `symbol`, `fixtures` | Build a private contract and linked TCK from flat synthetic JSON fixtures. |
@@ -39,7 +39,7 @@ From a checkout use `node scripts/architect.mts <command> --root <directory>`. F
 
 ## Inputs and results
 
-Choose one of `--json`, `--input` or `--stdin`. Paths passed to `--input` resolve from the current shell directory. Source paths inside specifications resolve from the workspace. JSON input is limited to 1 MiB. The CLI returns JSON and exits unsuccessfully on failed checks. A failed MCP call can return a structured report with `isError`. Review nested results and scan warnings as well.
+Choose one of `--json`, `--input` or `--stdin`. Paths passed to `--input` resolve from the current shell directory. Source paths inside specifications resolve from the workspace. JSON input is limited to 1 MiB. The CLI returns JSON and exits unsuccessfully on failed checks. Allow up to 330 seconds for a switch with maximum provider timeouts. Check the binding before retrying any interrupted operation. A failed MCP call can return a structured report with `isError`. Review nested results and scan warnings as well.
 
 The [migration guide](migration.md) defines a full specification. Choose a lowercase hyphenated capability name, an exported function name and 1 to 100 synthetic fixtures. Add `caller`, `timeoutMs` (1 to 60000) and `boundary` as needed. A plan with no `source` generates the host factory and private contract. Supplying a trusted source adds a working port and test. A candidate is optional until comparison. The CLI accepts the original specification with `--plan-id` as an alternative to the nested apply object.
 

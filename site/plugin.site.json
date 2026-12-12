@@ -98,7 +98,7 @@
     {
       "kind": "MCP",
       "name": "architect_plan",
-      "summary": "Preview generated files and consumer edits before applying a migration."
+      "summary": "Review consumer edits, policy and file digests. Planning rejects changes that exceed rollback limits."
     },
     {
       "kind": "MCP",

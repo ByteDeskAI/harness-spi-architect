@@ -108,3 +108,11 @@ test('generated TCK covers required behavior and unknown operations', () => {
   assert.match(suite.content, /UNSUPPORTED_OP/);
   assert.match(suite.content, /"enum"/);
 });
+
+test('reject oversized receipts, generated TCK files and unsupported path lengths before writing', (t) => {
+  const ws = exampleWorkspace(t);
+  const huge = { ...example, fixtures: [{ input: { units: 2 }, output: { body: 'x'.repeat(540000) } }] };
+  assert.throws(() => plan(ws, huge), /1 MiB/);
+  assert.throws(() => validateSpec({ ...example, source: 'a'.repeat(237) + '.mts' }), /source path/);
+  assert.equal(ws.current('.harness-spi/pricing/receipt.json'), null);
+});

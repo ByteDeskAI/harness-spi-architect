@@ -26,8 +26,11 @@ export function slug(value: unknown): string {
   return word(value, idPattern, 'capability name');
 }
 function sourcePath(value: unknown): string {
-  const file = word(value, /^[0-9A-Za-z_@-][a-zA-Z0-9._@/-]{0,238}\.(?:[mj]?[jt]s)$/, 'source path');
-  if (file.split('/').some((part) => part.startsWith('.') || part === 'node_modules' || !part))
+  const file = word(value, /^[0-9A-Za-z_@-][a-zA-Z0-9._@/-]{0,238}\.(?:m?[jt]s)$/, 'source path');
+  if (
+    file.length > 240 ||
+    file.split('/').some((part) => part.startsWith('.') || part === 'node_modules' || !part)
+  )
     throw new Error('Unsupported source path');
   return file;
 }
