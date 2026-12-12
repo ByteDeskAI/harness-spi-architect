@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -170,6 +170,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-12",
+      "summary": "Preserve the embedded Harness SPI runtime version and file digests during marketplace releases."
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-12",

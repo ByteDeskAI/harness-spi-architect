@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Released Architect 0.1.1 with [marketplace-safe runtime pinning](getting-started/maintenance.md). The bundled package stays at SPI 0.9.0 across marketplace version bumps.
+
 - Require one top-level asynchronous export before [planning import edits](getting-started/migration.md).
 
 - Enforced per-file limits at planning and switching so the [rollback command](getting-started/migration.md) can read every managed file.

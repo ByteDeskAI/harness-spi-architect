@@ -1,3 +1,7 @@
+import framework from '../runtime/package.json' with { type: 'json' };
+import pin from '../runtime.lock.json' with { type: 'json' };
+import siteLock from '../site/package-lock.json' with { type: 'json' };
+import sitePackage from '../site/package.json' with { type: 'json' };
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -122,4 +126,14 @@ test('staged plugin works from a different workspace without npm install', { tim
   await smoke(launcher.args.map(expand), cwd, join(temp, 'isolated'));
   await smoke(launcher.args, cwd, join(temp, 'home'));
   await smoke(antigravityLauncher.args.map(expand), cwd, join(temp, 'isolated'));
+});
+
+test('marketplace version stamping skips the locked framework and host packages', () => {
+  assert.equal(framework.private, true);
+  assert.equal(framework.version, pin.version);
+  assert.equal(pkg.private, true);
+  assert.equal(siteLock.version, pkg.version);
+  assert.equal(siteLock.name, sitePackage.name);
+  assert.equal(siteLock.packages[''].version, pkg.version);
+  assert.equal(siteLock.packages[''].name, sitePackage.name);
 });

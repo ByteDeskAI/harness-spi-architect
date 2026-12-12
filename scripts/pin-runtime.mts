@@ -80,7 +80,16 @@ function upstreamFiles(source: string, commit: string): RuntimeFile[] {
     const path = match?.[3];
     if (!match?.[2] || !path || path.split('/').some(segment => !segment || segment.startsWith('.')) ||
         !(paths.includes(path) || path.startsWith('lib/'))) throw new Error('Invalid upstream tree entry');
-    return { path, bytes: git('cat-file', 'blob', match[2]), executable: match[1] === '100755' };
+    const bytes = git('cat-file', 'blob', match[2]);
+    if (path !== 'package.json') return { path, bytes, executable: match[1] === '100755' };
+    // The marketplace stamps its version on every publishable package.
+    // This nested runtime is a dependency. Keep its upstream SemVer intact.
+    const metadata: unknown = JSON.parse(bytes.toString('utf8'));
+    if (!metadata || typeof metadata !== 'object' || !('name' in metadata) || metadata.name !== 'harness-spi') {
+      throw new Error('Unexpected upstream package identity');
+    }
+    const packaged = Buffer.from(JSON.stringify({ ...metadata, private: true }, null, 2) + '\n');
+    return { path, bytes: packaged, executable: match[1] === '100755' };
   });
 }
 
