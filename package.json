@@ -27,7 +27,7 @@
     "spi-architect": "scripts/architect.mts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@types/node": "^26.6.12",
     "esbuild": "^0.25.0",
     "typescript": "^7.0.2"
