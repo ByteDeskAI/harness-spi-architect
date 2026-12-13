@@ -2,6 +2,8 @@ import framework from '../runtime/package.json' with { type: 'json' };
 import pin from '../runtime.lock.json' with { type: 'json' };
 import siteLock from '../site/package-lock.json' with { type: 'json' };
 import sitePackage from '../site/package.json' with { type: 'json' };
+import deploy from '../site/deploy.config.json' with { type: 'json' };
+import site from '../site/plugin.site.json' with { type: 'json' };
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,6 +40,24 @@ test('native manifests and stdio launchers use one release identity', () => {
   assert.equal(antigravityLauncher.command, 'node');
   assert.equal(claude.mcpServers, './.mcp.json');
   assert.equal(codex.mcpServers, './.mcp.json');
+});
+
+test('deployment and host manifests use the transferred repository and preserve the marketplace alias', () => {
+  const repository = `https://github.com/Helms-AI/${pkg.name}`;
+  for (const manifest of [claude, codex, antigravity, deploy, site]) {
+    assert.equal(manifest.repository, repository);
+  }
+  assert.equal(codex.author.url, repository);
+  for (const config of [deploy, site]) {
+    assert.equal(config.marketplace, 'Helms-AI/marketplace');
+    assert.equal(config.marketplaceAlias, 'ryanhelms');
+  }
+  for (const id of ['claude', 'codex']) {
+    const installer = site.harnesses.find(host => host.id === id);
+    assert.ok(installer);
+    assert.ok(installer.command.includes(site.marketplace));
+    assert.ok(installer.command.endsWith(`${pkg.name}@${site.marketplaceAlias}`));
+  }
 });
 
 interface InitParams {

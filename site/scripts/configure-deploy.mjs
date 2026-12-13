@@ -279,7 +279,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     env:
-      HAS_APP_KEY: \${{ secrets.APP_PRIVATE_KEY != '' }}
+      HAS_APP_KEY: \${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY != '') || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY != '') }}
       SYNC_DIRS: "${dirsCsv}"
       COMMIT_MODE: "${commitMode}"
     steps:
@@ -327,12 +327,16 @@ jobs:
 
       - name: Mint GitHub App token
         id: app
-        if: steps.check.outputs.updated == 'true' && env.HAS_APP_KEY == 'true'
+        if: steps.check.outputs.updated == 'true' && env.HAS_APP_KEY == 'true' && github.event.repository.name != ''
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
-          client-id: Iv23li2Mun2CoUeFOX45
-          private-key: \${{ secrets.APP_PRIVATE_KEY }}
+          client-id: \${{ github.repository_owner == 'Helms-AI' && 'Iv23likTK8TV55XKzwy1' || 'Iv23li2Mun2CoUeFOX45' }}
+          private-key: \${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY) || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY) || '' }}
+          owner: \${{ github.repository_owner }}
+          repositories: \${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Commit updated manifests and lockfiles
         if: steps.check.outputs.updated == 'true'
@@ -461,7 +465,7 @@ export function configureDeploy({
   pluginName,
   displayName,
   repository,
-  marketplace = 'ryanhelms/marketplace',
+  marketplace = 'Helms-AI/marketplace',
   marketplaceAlias = 'ryanhelms',
   workerName,
   customDomain,
@@ -513,7 +517,7 @@ export function configureDeploy({
     repository ||
     (typeof parentManifest?.repository === 'string' ? parentManifest.repository : parentManifest?.repository?.url) ||
     tryGitRemote(repoRoot) ||
-    `https://github.com/ryanhelms/${inferredName}`;
+    `https://github.com/Helms-AI/${inferredName}`;
   const resolvedWorker = sanitizeSlug(workerName || `${inferredName}-site`);
   const resolvedDomain =
     customDomain !== undefined

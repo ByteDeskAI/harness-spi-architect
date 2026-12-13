@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T01:17:10Z"
-stale_after: "2027-06-13T01:17:10Z"
+  at: "2026-12-13T05:18:00Z"
+stale_after: "2027-06-13T05:18:00Z"
 ---
 
 ## Local checks
@@ -48,5 +48,9 @@ npm run verify
 Review changes to interfaces, the tool count and policy before committing. Use `npm run build:studio` to refresh the packaged HTML from source. Keep the plugin manifests, launcher version, site metadata, changelog and examples synchronized.
 
 ## Release
+
+Before publishing, run `npm run setup:github` from the [Helms-AI checkout](https://github.com/Helms-AI/harness-spi-architect). This read-only check compares the Git origin with `site/deploy.config.json` before checking deployment secret names. Keep the repository URL in sync across the site and all three host manifests.
+
+Dependency sync selects the GitHub App for the repository owner and limits its token to this repository. If the app is unavailable, the workflow uses the GitHub Actions token to propose updates. Marketplace publishing uses a separate app.
 
 The [website](https://harness-spi-architect.helms.ai) uses the shared Helms UI, documentation and tokens. Check the preview and run the site checks before merging. Main triggers Cloudflare asset deployment and the shared marketplace workflow. Validate the vendored copy and marketplace checks before merging the distribution update. Confirm the published version, docs endpoints and clean MCP startup. See [installation](installation.md) for validation from a host.

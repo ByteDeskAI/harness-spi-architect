@@ -1,10 +1,10 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
   "author": "ryanhelms",
-  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "repository": "https://github.com/Helms-AI/harness-spi-architect",
   "homepage": "https://harness-spi-architect.helms.ai",
   "skills": [
     "./skills"

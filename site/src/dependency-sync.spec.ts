@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import deploy from '../deploy.config.json';
+import { renderLocalSyncDepsWorkflow } from '../scripts/configure-deploy.mjs';
 
 const siteDir = path.resolve(import.meta.dirname, '..');
 const script = path.join(siteDir, 'scripts/sync-ryanhelms-deps.mjs');
@@ -20,6 +21,9 @@ it.skipIf(!deploy.configured && !fs.existsSync(workflow))('keeps the sync workfl
   const mode = /^[ \t]*COMMIT_MODE:[ \t]*["']?([^"'\s#]+)["']?[ \t]*(?:#.*)?$/m.exec(yaml)?.[1];
   expect(dirs).toBe(deploy.orgDeps.dirs.join(','));
   expect(mode).toBe(deploy.orgDeps.commitMode);
+  expect(yaml).toBe(renderLocalSyncDepsWorkflow({
+    sitePath: deploy.sitePath, dirs: deploy.orgDeps.dirs, commitMode: deploy.orgDeps.commitMode,
+  }));
 });
 
 const manifest = JSON.stringify({

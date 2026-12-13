@@ -1,4 +1,5 @@
 {
+  "npm run setup:github": "Check that the Architect checkout uses the configured GitHub repository and verify deployment secret names without changing any settings.",
   "node .rules/sync.mjs": "Regenerate Architect’s local harness instructions from .rules/, including the Claude import of AGENTS.md.",
   "node scripts/architect.mts govern --root . --reviewed-source \"$REVIEWED_SHA256:lib/secrets.mjs\" --json '{\"rules\":[{\"from\":\"lib/secrets.mjs\",\"to\":\"node:net\"}]}'": "Use the operator-approved digest in REVIEWED_SHA256 to inspect imports from lib/secrets.mjs. Check for a direct dependency on node:net and report incomplete coverage.",
   "node scripts/architect.mts analyze --root .\nnode scripts/architect.mts map --root .": {
@@ -41,8 +42,8 @@
       }
     ]
   },
-  "claude plugin marketplace add ryanhelms/marketplace\nclaude plugin install harness-spi-architect@ryanhelms": "Add ryanhelms/marketplace to Claude Code and install Harness SPI Architect.",
-  "codex plugin marketplace add https://github.com/ryanhelms/marketplace\ncodex plugin add harness-spi-architect@ryanhelms": "Add the ryanhelms marketplace to Codex and install Harness SPI Architect.",
+  "claude plugin marketplace add Helms-AI/marketplace\nclaude plugin install harness-spi-architect@ryanhelms": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
+  "codex plugin marketplace add https://github.com/Helms-AI/marketplace\ncodex plugin add harness-spi-architect@ryanhelms": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
   "npm ci\nnpm --prefix site ci\nnode scripts/pin-runtime.mts --check\nnpm run verify\nnpm run validate": {
     "harnessPrompt": "Install the locked root and site dependencies, check the pinned runtime, run the full verification suite and validate the plugin root in strict mode.",
     "steps": [

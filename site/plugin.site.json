@@ -1,27 +1,27 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
-  "marketplace": "ryanhelms/marketplace",
+  "marketplace": "Helms-AI/marketplace",
   "marketplaceAlias": "ryanhelms",
-  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "repository": "https://github.com/Helms-AI/harness-spi-architect",
   "license": "MIT",
   "customDomain": "harness-spi-architect.helms.ai",
   "harnesses": [
     {
       "id": "claude",
       "label": "Claude Code",
-      "harnessPrompt": "Add ryanhelms/marketplace to Claude Code and install Harness SPI Architect.",
-      "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-spi-architect@ryanhelms",
+      "harnessPrompt": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
+      "command": "claude plugin marketplace add Helms-AI/marketplace && claude plugin install harness-spi-architect@ryanhelms",
       "note": "Restart Claude Code after install."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
-      "harnessPrompt": "Add the ryanhelms marketplace from GitHub to Codex and install Harness SPI Architect.",
-      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace && codex plugin add harness-spi-architect@ryanhelms",
+      "harnessPrompt": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
+      "command": "codex plugin marketplace add https://github.com/Helms-AI/marketplace && codex plugin add harness-spi-architect@ryanhelms",
       "note": "If the marketplace is already registered, run only the second command. Restart the session."
     },
     {
@@ -29,7 +29,7 @@
       "label": "Google Antigravity",
       "harnessPrompt": "Create my Gemini plugins directory if needed and copy Harness SPI Architect there from the marketplace.",
       "command": "mkdir -p ~/.gemini/config/plugins && cp -R plugins/harness-spi-architect ~/.gemini/config/plugins/",
-      "note": "Run from a checkout of ryanhelms/marketplace."
+      "note": "Run from a checkout of Helms-AI/marketplace."
     }
   ],
   "capabilities": [
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.4.2",
+      "date": "2026-12-13",
+      "summary": "Restore GitHub setup checks after the move to Helms-AI. Update repository and marketplace links, keep the ryanhelms install alias and select the dependency sync app by repository owner."
+    },
     {
       "version": "0.4.1",
       "date": "2026-12-12",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 — 2026-12-13
+
+- Restore GitHub setup checks after the move to Helms-AI. Update repository and marketplace links, keep the ryanhelms install alias and select the dependency sync app by repository owner.
+
 ## 0.4.1 — 2026-12-12
 
 - Resolve reviewed TypeScript files referenced by their emitted JavaScript names. An exact JavaScript target keeps priority.

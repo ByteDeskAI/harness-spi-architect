@@ -1,5 +1,9 @@
 # Documentation Log
 
+## 2026-12-13
+
+- Updated [installation](getting-started/installation.md) and [release checks](getting-started/maintenance.md) for 0.4.2 after the transfer to Helms-AI. The marketplace alias remains `ryanhelms`.
+
 ## 2026-12-12
 
 - Released 0.4.1 to resolve [reviewed TypeScript sources](getting-started/analysis.md) imported with JavaScript extensions.

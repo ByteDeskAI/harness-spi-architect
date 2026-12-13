@@ -1,8 +1,8 @@
 {
   "configured": true,
   "pluginName": "harness-spi-architect",
-  "repository": "https://github.com/ryanhelms/harness-spi-architect",
-  "marketplace": "ryanhelms/marketplace",
+  "repository": "https://github.com/Helms-AI/harness-spi-architect",
+  "marketplace": "Helms-AI/marketplace",
   "marketplaceAlias": "ryanhelms",
   "sitePath": "site",
   "pluginPath": ".",
