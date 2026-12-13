@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T08:45:00Z"
-stale_after: "2027-06-13T08:45:00Z"
+  at: "2026-12-13T21:15:26Z"
+stale_after: "2027-06-13T21:15:26Z"
 ---
 
 ## Local checks
@@ -25,6 +25,12 @@ npm run validate
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
 
 Run strict validation at the checkout root and on the staged plugin. This repository sets `claudeShim` to `rules` in `.rules/config.json`. Rulebook generates the project import of `AGENTS.md` in `.claude/rules/rulebook-agent-instructions.md`. Keep those development instructions outside the marketplace package. Use `node .rules/sync.mjs` to regenerate them.
+
+## Check staged changes with Plugin Forge
+
+Run `npm run hooks:install` once per checkout. When you stage version files or Forge metadata, `node scripts/check-lifecycle.mts` checks the Git index before the existing documentation checks. Stage related changes together and rerun the command after correcting a mismatch.
+
+The Plugin Forge check workflow compares the checkout with the baseline in `.forge/` on pull requests, on Mondays and on manual runs. To investigate drift locally, run `node ../plugin-forge/scripts/plugin-forge.mjs check --repo "$PWD"` from the Architect root with a sibling [Plugin Forge](https://github.com/Helms-AI/plugin-forge) 0.14.0 checkout. Review reported differences before updating the baseline.
 
 ## Refresh the public rules
 
