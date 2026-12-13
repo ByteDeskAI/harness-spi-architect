@@ -7,6 +7,7 @@ export interface FileInfo { path: string; language: string; lines: number }
 export interface Edge {
   from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string;
   resolutionReason?: 'excluded' | 'unsupported' | 'missing';
+  targetOnly?: 'asset' | 'protected';
   dynamic?: boolean;
   typeOnly?: boolean;
 }
@@ -50,6 +51,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       && (e.specifier === undefined || typeof e.specifier === 'string')
       && (e.dynamic === undefined || typeof e.dynamic === 'boolean')
       && (e.typeOnly === undefined || typeof e.typeOnly === 'boolean')
+      && (e.targetOnly === undefined || (e.kind === 'local' && (e.targetOnly === 'asset' || e.targetOnly === 'protected')))
       && (e.resolutionReason === undefined || e.resolutionReason === 'excluded'
         || e.resolutionReason === 'unsupported' || e.resolutionReason === 'missing')
       && (e.kind === 'local' || e.kind === 'external' || e.kind === 'unresolved'))

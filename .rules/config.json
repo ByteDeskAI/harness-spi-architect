@@ -31,5 +31,6 @@
     }
   ],
   "initializedAt": "2026-12-10T18:39:04.520Z",
-  "pluginVersion": "0.3.0"
+  "pluginVersion": "0.8.0",
+  "claudeShim": "rules"
 }

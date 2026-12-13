@@ -38,6 +38,7 @@ interface Design {
   readonly guidance: string;
 }
 interface Assessment {
+  readonly targetOnly: Analysis['targetOnly'];
   readonly declarations: Analysis['declarations'];
   readonly contractSites: Analysis['contractSites'];
   readonly cycleReviews: Analysis['cycleReviews'];
@@ -62,6 +63,7 @@ interface Catalog {
   readonly contracts: readonly CatalogEntry[];
 }
 interface MapReport extends Diagrams {
+  readonly targetOnly: Analysis['targetOnly'];
   readonly unresolved: Analysis['unresolved'];
   readonly warnings: readonly string[];
   readonly truncated: boolean;
@@ -106,6 +108,7 @@ function assess(scan: Analysis): Assessment {
     cycleReviews: scan.cycleReviews,
     processCalls: scan.processCalls,
     unresolved: scan.unresolved,
+    targetOnly: scan.targetOnly,
     fileCount: scan.files.length,
     dependencyCount: scan.edges.length,
     cycles: scan.cycles,
@@ -119,7 +122,7 @@ function assess(scan: Analysis): Assessment {
 function design(scan: Analysis): DesignReport {
   const options: Design[] = (['internal', 'external'] as const).map((boundary) => {
     const external = boundary === 'external';
-    const selected = scan.edges.filter((e) => e.kind === (external ? 'external' : 'local'));
+    const selected = scan.edges.filter((e) => !e.targetOnly && e.kind === (external ? 'external' : 'local'));
     return {
       boundary,
       pattern: external ? 'Isolated provider via host transport' : 'Trusted injected provider',
@@ -200,7 +203,7 @@ export function execute(command: string, args: Fields, ws: Workspace): Report {
     case 'studio':
       return scan;
     case 'map':
-      return { ...scan.diagrams, unresolved: scan.unresolved, truncated: scan.truncated, warnings: scan.warnings };
+      return { ...scan.diagrams, unresolved: scan.unresolved, targetOnly: scan.targetOnly, truncated: scan.truncated, warnings: scan.warnings };
     case 'assess':
       return assess(scan);
     case 'design':

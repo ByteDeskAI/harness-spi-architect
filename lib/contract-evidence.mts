@@ -27,9 +27,18 @@ type Reference = {
 
 interface Invocation {
   readonly start: number;
+  readonly plan: Plan | undefined;
   argument: number;
   name?: string;
   line?: number;
+}
+
+interface Plan {
+  readonly start: number;
+  readonly variable: string;
+  readonly receiver: string | undefined;
+  contract: string | undefined;
+  braces: number;
 }
 
 type Sites = Map<string, ContractSite[]>;
@@ -43,6 +52,8 @@ function reserve(owners: Owners, label: string, contract: string): void {
 const registration = /(?<![\w$.])(?<!\.\s*)(?:spi\.RegisterOp\s*\(\s*[\w.]+\s*,|registerOperation\s*\()\s*(["'])([\w.-]+)\1\s*,/gu;
 const provider = /(?<![\w$.])(?<!\.\s*)spi\.NewProviderServer\s*\(\s*(?:spi\.([A-Z]\w{0,99})|(["'])([\w@./-]+)\2)\s*,/u;
 const singleton = /(?<![\w$.])(?<!\.\s*)InvokeSingleton\[[\w.*,\s]{1,240}\]\s*\(/u;
+const resolved = /^\s*(?:return\s+|\w[\w,\s]{0,119}:?=\s*)?invokeResolved\[[\w.*,\s]{1,240}\]\s*\(/u;
+const planDeclaration = /^\s*([A-Za-z_]\w{0,99})\s*:=\s*(?:([\w.]{1,200})\.ResolveCandidates\s*\(\s*([A-Z]\w{0,99})\s*,\s*|ResolutionPlan\s*\{)/u;
 const literal = /(["'])([\w@./-]{1,200})\1/gu;
 const imported = /\b(?:from|import)\s*$|\b(?:import|require)\s*\(\s*$/u;
 
@@ -62,6 +73,8 @@ export class ContractEvidence {
   #spiImport: string | undefined;
   #constBlock = false;
   #depth = 0;
+  #previousLine = 0;
+  #plan: Plan | undefined;
   #invoking: Invocation | undefined;
 
   constructor(declarations: Declarations | null) {
@@ -125,6 +138,7 @@ export class ContractEvidence {
       this.#spiImport = undefined;
       this.#constBlock = false;
       this.#depth = 0;
+      this.#plan = undefined;
       this.#invoking = undefined;
     }
     const pkg = /^\s*package\s+(\w+)/u.exec(line)?.[1];
@@ -150,9 +164,18 @@ export class ContractEvidence {
     if (server && this.#spiImport && !test) {
       this.#references.push({ file, line: number, name: server, pkg: this.#pkg, kind: 'provider', spiImport: this.#spiImport });
     } else if (!test && this.#consumed.size) {
+      // A skipped source line could have reassigned a local or changed scopes.
+      if (number !== this.#previousLine + 1) {
+        this.#plan = undefined;
+        if (this.#invoking?.plan) this.#invoking = undefined;
+      }
+      this.#previousLine = number;
       const name = /\b\w+\.ResolveCandidates\s*\(\s*([A-Z]\w{0,99})\s*,/u.exec(line)?.[1];
-      if (name) this.#references.push({ file, line: number, name, pkg: this.#pkg, kind: 'consumer' });
-      else this.#singleton(line, number);
+      const plan = this.#readPlan(line, number);
+      if (name) {
+        this.#invoking = undefined;
+        this.#references.push({ file, line: number, name, pkg: this.#pkg, kind: 'consumer' });
+      } else this.#invocation(line, number, plan);
     } else if (test && file.endsWith('_test.go')) {
       for (const match of line.matchAll(/\[\s*([A-Z]\w{0,99})\s*\]/gu)) {
         if (this.#references.length >= 1024) break;
@@ -161,11 +184,50 @@ export class ContractEvidence {
     }
   }
 
-  // Read only simple context and receiver expressions, a constant and a literal operation.
+  // Track a short declaration only until the next statement. Keep identifiers
+  // and brace depth, never the selection options or provider arguments.
+  #readPlan(line: string, number: number): Plan | undefined {
+    let plan = this.#plan;
+    this.#plan = undefined;
+    if (plan && number > plan.start + 8) plan = undefined;
+    const declaration = planDeclaration.exec(line);
+    if (declaration?.[1]) {
+      line = line.slice(declaration[0].length);
+      const receiver = declaration[2];
+      plan = { start: number, variable: declaration[1], receiver, contract: declaration[3], braces: 1 };
+      if (receiver) {
+        if (/^[\w.]+\s*\)\s*$/u.test(line)) {
+          plan.braces = 0;
+          this.#plan = plan;
+          return;
+        }
+        const options = /^ResolveOptions\s*\{/u.exec(line);
+        if (!options) return;
+        line = line.slice(options[0].length);
+      }
+    } else if (!plan) return;
+    else if (!plan.braces && line.trim()) return plan;
+
+    if (!plan.contract && line.trim()) {
+      // Only the first, top-level field of a literal may supply the contract.
+      const contract = /^\s*Contract\s*:\s*([A-Z]\w{0,99})\s*[,}]/u.exec(line)?.[1];
+      if (!contract) return;
+      plan.contract = contract;
+    }
+    for (const brace of line.matchAll(/[{}]/gu)) {
+      plan.braces += brace[0] === '{' ? 1 : -1;
+      if (plan.braces === 0 && line.slice(brace.index + 1).trim() !== (plan.receiver ? ')' : '')) return;
+    }
+    this.#plan = plan;
+    return undefined;
+  }
+
+  // Read only simple context and receiver expressions, a constant or plan, and a literal operation.
   // Drop ambiguous calls rather than carrying argument text across source lines.
-  #singleton(line: string, number: number): void {
-    const head = singleton.exec(line);
-    if (head) this.#invoking = { start: number, argument: 0 };
+  #invocation(line: string, number: number, plan: Plan | undefined): void {
+    const bound = plan && resolved.exec(line);
+    const head = bound ?? singleton.exec(line);
+    if (head) this.#invoking = { start: number, argument: 0, plan: bound ? plan : undefined };
     const call = this.#invoking;
     if (!call) return;
     this.#invoking = undefined;
@@ -176,14 +238,17 @@ export class ContractEvidence {
       if (!arg) break;
       if (call.argument < 2) {
         if (!/^\w+(?:\.\w+)*$/u.test(arg)) return;
+        if (call.argument === 1 && call.plan?.receiver && arg !== call.plan.receiver) return;
       } else if (call.argument === 2) {
-        if (!/^[A-Z]\w{0,99}$/u.test(arg)) return;
-        call.name = arg;
+        if (call.plan ? arg !== call.plan.variable : !/^[A-Z]\w{0,99}$/u.test(arg)) return;
+        const target = call.plan ? call.plan.contract : arg;
+        if (!target) return;
+        call.name = target;
         call.line = number;
       } else {
         const operation = /^"([\w.-]{1,100})"$/u.exec(arg)?.[1];
         if (operation && call.name && call.line) this.#references.push({
-          file: this.#file, pkg: this.#pkg, kind: 'consumer', name: call.name, line: call.line, operation,
+          file: this.#file, pkg: this.#pkg, kind: 'consumer', name: call.name, line: call.plan ? number : call.line, operation,
         });
         return;
       }

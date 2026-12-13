@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T20:26:00Z"
-stale_after: "2027-06-12T20:26:00Z"
+  at: "2026-12-13T01:17:10Z"
+stale_after: "2027-06-13T01:17:10Z"
 ---
 
 ## Local checks
@@ -19,9 +19,12 @@ npm ci
 npm --prefix site ci
 node scripts/pin-runtime.mts --check
 npm run verify
+npm run validate
 ```
 
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
+
+Run strict validation at the checkout root and on the staged plugin. This repository sets `claudeShim` to `rules` in `.rules/config.json`. Rulebook generates the project import of `AGENTS.md` in `.claude/rules/rulebook-agent-instructions.md`. Keep those development instructions outside the marketplace package. Use `node .rules/sync.mjs` to regenerate them.
 
 ## Check the shared site template
 

@@ -23,6 +23,10 @@ export interface Coverage {
   readonly unsupported: number;
   readonly missing: number;
 }
+export interface TargetCoverage {
+  readonly asset: number;
+  readonly protected: number;
+}
 export interface CycleReview {
   readonly members: readonly string[];
   readonly containsStaticCycle: boolean;
@@ -35,6 +39,7 @@ export interface Analysis {
   readonly processCalls: readonly Evidence[];
   readonly cycleReviews: readonly CycleReview[];
   readonly unresolved: Coverage;
+  readonly targetOnly: TargetCoverage;
   readonly languages: readonly string[];
   readonly frameworks: readonly string[];
   readonly files: readonly SourceFile[];
@@ -147,7 +152,7 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
   for (const { edge } of ordered) {
     if (links.size >= 80) break;
     const arrow = edge.kind === 'local' ? ' -->' : ' -.->';
-    const label = edge.dynamic ? '|dynamic| ' : edge.typeOnly ? '|type only| ' : ' ';
+    const label = edge.targetOnly ? '|' + edge.targetOnly + '| ' : edge.dynamic ? '|dynamic| ' : edge.typeOnly ? '|type only| ' : ' ';
     links.add('  ' + node(graphSource(edge.from)) + arrow + label + node(edge.to, edge.kind));
   }
   if (!links.size) node('No import edges detected');
@@ -169,6 +174,7 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const sites = new ContractEvidence(declarations);
   const processCalls: Evidence[] = [];
   const unresolved = { excluded: 0, unsupported: 0, missing: 0 };
+  const targetOnly = { asset: 0, protected: 0 };
   const languages = new Set<string>();
   const frameworks = new Set<string>();
   const files: SourceFile[] = [];
@@ -185,7 +191,9 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
       const location: Evidence = { file: source.path, line: ref.line, symbol: ref.specifier };
       evidence.push(location);
       if (!ref.call) {
-        const edge = dependency(source, ref, paths, packages);
+        const edge = dependency(source, ref, paths, packages, snapshot.targets);
+        if (edge.targetOnly) targetOnly[edge.targetOnly]++;
+        if (edge.targetOnly === 'protected') warnings.add('Protected targets matched by path only. Their outgoing imports were not scanned');
         if (edge.kind === 'unresolved') {
           const reason = edge.resolutionReason ?? 'missing';
           unresolved[reason]++;
@@ -206,14 +214,14 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
     }
   }
   // Test imports remain visible to inspection and governance, outside the production package graph.
-  const graph = edges.filter(edge => !edge.from.endsWith('.go') || goPackagePath(edge.from) !== undefined);
+  const graph = edges.filter(edge => !edge.targetOnly && (!edge.from.endsWith('.go') || goPackagePath(edge.from) !== undefined));
   const cycles = cycleGroups(graph);
   const cycleReviews = reviewCycles(graph, cycles);
   const contractSites = sites.list();
   const integrations = [...signals.values()];
   return {
     languages: [...languages].sort(), frameworks: [...frameworks].sort(), files, edges, cycles, integrations,
-    declarations, contractSites, cycleReviews, processCalls, unresolved,
+    declarations, contractSites, cycleReviews, processCalls, unresolved, targetOnly,
     recommendations: rank({ declarations, integrations, edges: graph, cycleReviews }),
     diagrams: render(edges, integrations, cycles),
     evidence, warnings: [...warnings], truncated: warnings.size > 0,

@@ -41,8 +41,8 @@
   },
   "claude plugin marketplace add ryanhelms/marketplace\nclaude plugin install harness-spi-architect@ryanhelms": "Add ryanhelms/marketplace to Claude Code and install Harness SPI Architect.",
   "codex plugin marketplace add https://github.com/ryanhelms/marketplace\ncodex plugin add harness-spi-architect@ryanhelms": "Add the ryanhelms marketplace to Codex and install Harness SPI Architect.",
-  "npm ci\nnpm --prefix site ci\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
-    "harnessPrompt": "Install the locked root and site dependencies, check the pinned runtime and run the full verification suite.",
+  "npm ci\nnpm --prefix site ci\nnode scripts/pin-runtime.mts --check\nnpm run verify\nnpm run validate": {
+    "harnessPrompt": "Install the locked root and site dependencies, check the pinned runtime, run the full verification suite and validate the plugin root in strict mode.",
     "steps": [
       {
         "harnessPrompt": "Install the locked dependencies at the root of the Harness SPI Architect checkout.",
@@ -59,6 +59,10 @@
       {
         "harnessPrompt": "Run Harness SPI Architect’s full verification suite, including Rulebook, deployment configuration, types, the Studio build, tests and website checks.",
         "command": "npm run verify"
+      },
+      {
+        "harnessPrompt": "Run Claude Code’s strict plugin validator at the Architect repository root.",
+        "command": "npm run validate"
       }
     ]
   },

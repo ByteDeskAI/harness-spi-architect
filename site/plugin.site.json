@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.3.3",
+      "date": "2026-12-12",
+      "summary": "Resolve asset and protected imports by path, distinguish Go operations invoked through a selected provider, and validate Claude project instructions separately from the shipped plugin."
+    },
     {
       "version": "0.3.2",
       "date": "2026-12-12",

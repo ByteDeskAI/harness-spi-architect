@@ -202,6 +202,8 @@ test('Go metadata cannot cross a linked, ignored or malformed module boundary', 
   write('large/go.mod', 'module large\n' + ' '.repeat(400 * 1024));
   const dirs = ['soft', 'hard', 'ignored', 'invalid', 'duplicate', 'large', 'hidden', 'secrets'];
   for (const dir of dirs) write(dir + '/api.go', 'package api');
+  // Never open ignore rules under a protected directory to infer package membership.
+  write('secrets/.harness-spiignore', '*.go\n');
   symlinkSync(join(outside.root, 'go.mod'), join(root, 'soft/go.mod'));
   linkSync(join(outside.root, 'go.mod'), join(root, 'hard/go.mod'));
   write('app.go', ['package app', ...dirs.map(dir => 'import "example.org/app/' + dir + '"')].join('\n'));

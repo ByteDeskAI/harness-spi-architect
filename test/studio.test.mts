@@ -33,6 +33,10 @@ test('Studio accepts earlier reports and validates optional boundary and cycle e
   assert.equal(isSnapshot({ ...data, cycleReviews: [{ ...review, dynamicImports: [null] }] }), false);
   assert.equal(isSnapshot({ ...data, edges: [{ ...edge, dynamic: 'true' }] }), false);
   assert.equal(isSnapshot({ ...data, edges: [{ ...edge, typeOnly: 1 }] }), false);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, targetOnly: 'asset' }] }), true);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, targetOnly: 'protected' }] }), true);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, targetOnly: 'unknown' }] }), false);
+  assert.equal(isSnapshot({ ...data, edges: [{ ...edge, kind: 'external', targetOnly: 'asset' }] }), false);
 });
 
 test('Studio can focus Go package cycles and navigate to the importing files', () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 — 2026-12-12
+
+- Resolve asset and protected imports by path, distinguish Go operations invoked through a selected provider, and validate Claude project instructions separately from the shipped plugin.
+
 ## 0.3.2 — 2026-12-12
 
 - Build Studio and the site with the Helms AI design packages and use the transferred deployment vault.

@@ -110,6 +110,13 @@ function render(report: Snapshot): void {
       if (group?.typeImports.length) item.append(disclosure('Type-only imports', references(group.typeImports, openFile)));
       return item;
     }, 'No cycles detected in resolved imports.'));
+    for (const category of ['protected', 'asset'] as const) {
+      const targets = report.edges.filter(edge => edge.targetOnly === category);
+      if (!targets.length) continue;
+      const title = category === 'protected' ? 'Protected imports' : 'Asset imports';
+      body.append(disclosure(title + ' · ' + targets.length + ' matched by path only',
+        list(targets, edge => references([{ file: edge.from, line: edge.line, symbol: edge.to }], openFile), '')));
+    }
     body.append(el('h3', 'label', 'Unresolved · ' + unknown.length),
       list(unknown, edge => references([{ file: edge.from, line: edge.line,
         symbol: edge.to + (edge.resolutionReason ? ' · ' + edge.resolutionReason : '') }], openFile), 'No unresolved imports recorded.'));
