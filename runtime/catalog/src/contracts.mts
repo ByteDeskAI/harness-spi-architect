@@ -978,7 +978,7 @@ export const CONTRACTS: readonly ContractSpecification[] = [
   {
     id: 'rulebook-engine@0.1',
     name: 'Rulebook Engine',
-    version: '0.1.0',
+    version: '0.1.1',
     spiVersion: '0.2',
     status: 'experimental',
     cardinality: 'singleton',
@@ -1370,7 +1370,7 @@ export const CONTRACTS: readonly ContractSpecification[] = [
       },
     ],
     referenceImplementations: {
-      providers: ['ryanhelms/infra-cli', 'ryanhelms/plugin-deploy-vault'],
+      providers: ['ryanhelms/infra-cli', 'Helms-AI/plugin-deploy-vault'],
       consumers: ['ryanhelms/firewalla', 'ryanhelms/unifi', 'ryanhelms/plugin-forge', 'ryanhelms/helms-ctl-plugin'],
     },
     related: ['dlp-sanitizer@0.1', 'policy-guard@1'],

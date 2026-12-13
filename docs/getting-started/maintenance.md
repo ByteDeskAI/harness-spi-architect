@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T05:31:00Z"
-stale_after: "2027-06-13T05:31:00Z"
+  at: "2026-12-13T06:17:00Z"
+stale_after: "2027-06-13T06:17:00Z"
 ---
 
 ## Local checks
@@ -51,6 +51,24 @@ npm --prefix site test
 ## Upgrade Harness SPI
 
 `runtime.lock.json` records the upstream revision, release, file digests and executable flags. The pinning command marks only the nested npm package as non-publishable before hashing. This prevents the marketplace release job from stamping its version onto Harness SPI. Runtime implementation files are copied verbatim. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
+
+Architect 0.4.3 keeps Harness SPI 0.9.0 and takes the Rulebook Engine 0.1.1 catalog from a separate commit. The conformance fixtures use the public `rulebook-global-hub` name for rule provenance and its GitHub URL for subscriptions. The `--catalog-commit` option selects three files together from that revision. The lock records their names in `catalog.paths` and the revision in `catalog.commit`.
+
+- `catalog/src/contracts.mts` defines the contract revisions.
+- `catalog/src/tck.mts` contains the matching conformance suites.
+- `lib/generated-contracts.mts` contains the generated TypeScript declarations.
+
+To reproduce the two revisions already recorded in the lock, use a sibling checkout with both commits available locally.
+
+```sh
+node scripts/pin-runtime.mts --source ../harness-spi \
+  --commit "$(node -p 'require("./runtime.lock.json").commit')" \
+  --catalog-commit "$(node -p 'require("./runtime.lock.json").catalog.commit')"
+node scripts/pin-runtime.mts --check
+npm run verify
+```
+
+For a full runtime upgrade, omit `--catalog-commit` to take all files from the same revision. Review new upstream imports and update the file list in `scripts/pin-runtime.mts` if needed.
 
 ```sh
 node scripts/pin-runtime.mts --source ../harness-spi --commit "$(git -C ../harness-spi rev-parse HEAD)"

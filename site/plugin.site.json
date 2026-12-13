@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "Helms-AI/marketplace",
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.4.3",
+      "date": "2026-12-13",
+      "summary": "Use the public Rulebook hub in the Rulebook Engine 0.1.1 conformance fixtures. Pin the catalog separately to keep the Harness SPI 0.9.0 runtime unchanged."
+    },
     {
       "version": "0.4.2",
       "date": "2026-12-13",

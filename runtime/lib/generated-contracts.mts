@@ -622,7 +622,7 @@ export interface VoiceProfileV01
 
 export type VoiceProfileV01ErrorCode = 'INVALID_PARAMS' | 'UNSUPPORTED_OP';
 
-// === rulebook-engine@0.1 (v0.1.0) ===
+// === rulebook-engine@0.1 (v0.1.1) ===
 
 /** Enforcement severity of a rulebook entry. */
 export type RulebookRuleSeverity = 'error' | 'warn' | 'info';

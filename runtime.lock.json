@@ -2,6 +2,14 @@
   "source": "harness-spi",
   "commit": "476ebc0e22e572c408ddb45ddc01246bc962374b",
   "version": "0.9.0",
+  "catalog": {
+    "commit": "185477480c6e6f28f8641fe852f53003d1e2b255",
+    "paths": [
+      "catalog/src/contracts.mts",
+      "catalog/src/tck.mts",
+      "lib/generated-contracts.mts"
+    ]
+  },
   "files": [
     {
       "path": "LICENSE",
@@ -15,7 +23,7 @@
     },
     {
       "path": "catalog/src/contracts.mts",
-      "sha256": "da4793fd6431aaf5846794082ccdb4f55e8697fbaff8c1b78ac031a1dde7e787",
+      "sha256": "c850774e1068d1670ede8e13b5f27ac36df830b37699a0ca3c60b7d7bfa7d4c3",
       "executable": false
     },
     {
@@ -35,7 +43,7 @@
     },
     {
       "path": "catalog/src/tck.mts",
-      "sha256": "6f8a73d01f48e46bd87922f4aadfcbb9b13b3038d594967e9ab2333a7fe62c67",
+      "sha256": "fe7164f3e53dde136b2dfdd313ed6c23e83eb0400bbd35729758060f7d8ac519",
       "executable": false
     },
     {
@@ -125,7 +133,7 @@
     },
     {
       "path": "lib/generated-contracts.mts",
-      "sha256": "9365edd2c37df2e646895104f5215363eaba853b1fef36f7573bda4c10da6835",
+      "sha256": "43d811e5dd1e9136a36ba62f972ff9aeb29d852795671e694678bff1ace32c0e",
       "executable": false
     },
     {

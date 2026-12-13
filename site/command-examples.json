@@ -95,6 +95,23 @@
       }
     ]
   },
+  "node scripts/pin-runtime.mts --source ../harness-spi \\\n  --commit \"$(node -p 'require(\"./runtime.lock.json\").commit')\" \\\n  --catalog-commit \"$(node -p 'require(\"./runtime.lock.json\").catalog.commit')\"\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
+    "harnessPrompt": "Reproduce the two locked Harness SPI revisions from the sibling checkout. Check the runtime and catalog, then verify Architect.",
+    "steps": [
+      {
+        "harnessPrompt": "Read both commits from runtime.lock.json and pin the base runtime and three catalog files from ../harness-spi to those exact revisions.",
+        "command": "node scripts/pin-runtime.mts --source ../harness-spi \\\n  --commit \"$(node -p 'require(\"./runtime.lock.json\").commit')\" \\\n  --catalog-commit \"$(node -p 'require(\"./runtime.lock.json\").catalog.commit')\""
+      },
+      {
+        "harnessPrompt": "Verify the complete bundled runtime and catalog offline against the lock.",
+        "command": "node scripts/pin-runtime.mts --check"
+      },
+      {
+        "harnessPrompt": "Run Harness SPI Architect’s full verification suite, including Rulebook, deployment configuration, types, the Studio build, tests and website checks.",
+        "command": "npm run verify"
+      }
+    ]
+  },
   "node scripts/pin-runtime.mts --source ../harness-spi --commit \"$(git -C ../harness-spi rev-parse HEAD)\"\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
     "harnessPrompt": "Pin the runtime to the current commit of the adjacent harness-spi checkout. Check the pin and verify this project.",
     "steps": [

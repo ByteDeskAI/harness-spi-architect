@@ -1,6 +1,6 @@
 {
   "name": "harness-spi-architect",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
   "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",

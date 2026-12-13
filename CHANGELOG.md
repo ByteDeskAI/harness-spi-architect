@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 — 2026-12-13
+
+- Use the public Rulebook hub in the Rulebook Engine 0.1.1 conformance fixtures. Pin the catalog separately to keep the Harness SPI 0.9.0 runtime unchanged.
+
 ## 0.4.2 — 2026-12-13
 
 - Restore GitHub setup checks after the move to Helms-AI. Update repository and marketplace links, keep the ryanhelms install alias and select the dependency sync app by repository owner.
