@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Released Architect 0.5.0 with nested/optional/nullable/array/union [contract extraction and generation](getting-started/generation.md), multi-symbol and aliased [import rewrites](getting-started/migration.md#supported-source-patterns), and a unified [Harness SPI 0.13.0 runtime pin](getting-started/maintenance.md#upgrade-harness-spi).
 - Architect 0.4.3 [pins the catalog separately](getting-started/maintenance.md#upgrade-harness-spi) to use the public Rulebook Engine 0.1.1 fixtures with Harness SPI 0.9.0.
 - Switched the project and site to the public `rulebook-global-hub` pack `plugin-full`. Added [instructions for checking the source of generated rules](getting-started/maintenance.md).
 - Updated [installation](getting-started/installation.md) and [release checks](getting-started/maintenance.md) for 0.4.2 after the transfer to Helms-AI. The marketplace alias remains `ryanhelms`.

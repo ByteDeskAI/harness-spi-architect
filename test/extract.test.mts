@@ -84,6 +84,49 @@ test('handles inline shapes, line breaks and quotes while skipping decoy declara
   assert.doesNotMatch(JSON.stringify(draft), /private data/);
 });
 
+test('extracts nested objects, optional fields, nullable fields, arrays, and string-literal unions', t => {
+  const source = [
+    'interface LineItem { sku: string; qty: number; }',
+    'export interface OrderInput {',
+    '  readonly customerId: string;',
+    '  currency: "usd" | "eur";',
+    '  items: readonly LineItem[];',
+    '  coupon?: string;',
+    '  note: string | null;',
+    '}',
+    'export interface OrderOutput {',
+    '  totalCents: number;',
+    '  tags: Array<string>;',
+    '  breakdown: { subtotal: number; discount?: number };',
+    '  warning: string | null;',
+    '}',
+    'export async function priceOrder(order: OrderInput): Promise<OrderOutput> {',
+    '  return { totalCents: 0, tags: [], breakdown: { subtotal: 0 }, warning: null };',
+    '}',
+  ].join('\n');
+  const ws = project(t, source);
+  const draft = extract(ws, { name: 'price-order', symbol: 'priceOrder', source: args.source });
+  assert.equal(draft.spec.fixtures.length, 2);
+  assert.deepEqual(draft.spec.fixtures[0]?.input, {
+    customerId: 'REVIEW_ME',
+    currency: 'usd',
+    items: [{ sku: 'REVIEW_ME', qty: 0 }],
+    coupon: 'REVIEW_ME',
+    note: 'REVIEW_ME',
+  });
+  assert.deepEqual(draft.spec.fixtures[1]?.input, {
+    customerId: 'REVIEW_ME',
+    currency: 'usd',
+    items: [{ sku: 'REVIEW_ME', qty: 0 }],
+    note: null,
+  });
+  const inSchema = draft.contract.operations.priceOrder?.inputSchema;
+  assert.deepEqual(inSchema?.required, ['currency', 'customerId', 'items', 'note']);
+  assert.deepEqual(inSchema?.properties?.note, { type: ['string', 'null'] });
+  assert.equal(inSchema?.properties?.items?.type, 'array');
+  assert.deepEqual(definitions(validateSpec(draft.spec)), { contract: draft.contract, tck: draft.tck });
+});
+
 test('declines unsupported, ambiguous and sensitive shapes instead of guessing', t => {
   const ws = project(t, '');
   const plain = 'export async function total(p: Cart): Promise<{ result: number }> { return p; }';
@@ -92,11 +135,10 @@ test('declines unsupported, ambiguous and sensitive shapes instead of guessing',
     'interface Cart extends Parent { id: string }' + plain,
     'interface Cart { x: string } interface Cart { y: string }' + plain,
     'interface Cart { x: string, x: number }' + plain,
-    'interface Cart { amount?: number }' + plain,
-    'interface Cart { amount: number | null }' + plain,
-    'interface Cart { amount: number[] }' + plain,
-    'interface Cart { meta: { a: string } }' + plain,
+    'interface Cart { value: string | number }' + plain,
+    'interface Cart { self: Cart }' + plain,
     'interface Cart { apiKey: string }' + plain,
+    'interface Cart { nested: { password: string } }' + plain,
     'interface Cart { constructor: string }' + plain,
     "import type { Cart } from './other';" + plain,
     'export async function total(p: Cart): Promise<Cart>;' + plain,

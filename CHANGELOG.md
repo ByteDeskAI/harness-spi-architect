@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+
+- Support nested objects, optional fields, nullable fields (`T | null`), typed arrays, and string-literal unions in `extract`, `blueprint`, generated `models.mts` validators, and isolated `verify` fingerprinting.
+- Support multi-symbol named imports (splitting the migrated symbol onto a companion port import), aliased named imports (`import { sym as alias }`), and leading block comments/multiline imports in `migration`, preserving exact byte-for-byte rollback.
+- Unified the pinned Harness SPI runtime and catalog onto Harness SPI 0.13.0.
+
 ## 0.4.3 — 2026-12-13
 
 - Use the public Rulebook hub in the Rulebook Engine 0.1.1 conformance fixtures. Pin the catalog separately to keep the Harness SPI 0.9.0 runtime unchanged.

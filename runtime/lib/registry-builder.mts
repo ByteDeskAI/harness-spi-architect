@@ -21,9 +21,12 @@ import {
 } from './signing.mts';
 import type { ContractSpecification, TckSuite } from './types.mts';
 
+import { contributionPolicy, type ContributionPolicy } from './contributions.mts';
 const DEFAULT_CATALOG_VERSION = '0.1.0';
 
+
 export interface RegistryManifestConfig {
+  readonly contributions?: ContributionPolicy;
   readonly spiVersion?: string;
   readonly catalogVersion?: string;
   readonly domain: string;
@@ -421,6 +424,7 @@ export function buildStaticRegistry(opts: BuildStaticRegistryOptions): BuildStat
   const outDir = path.resolve(opts.outDir ?? path.join(sourceDir, 'dist'));
   const regCfg = readJsonSafe<Partial<RegistryManifestConfig> | null>(path.join(sourceDir, 'registry.json'), null);
 
+  const contributions = regCfg?.contributions === undefined ? undefined : contributionPolicy(regCfg.contributions);
   const domain = opts.domain ?? regCfg?.domain ?? null;
   const registryId = opts.registryId ?? regCfg?.registryId ?? (domain ? `${domain}-registry` : 'custom-harness-spi');
   const name = opts.name ?? regCfg?.name ?? (domain ? `${domain} Harness SPI Registry` : 'Self-Hosted Harness SPI Registry');
@@ -800,6 +804,7 @@ export function buildStaticRegistry(opts: BuildStaticRegistryOptions): BuildStat
   }
 
   const wellKnown = {
+    ...(contributions ? { contributions } : {}),
     spiVersion: SPI_VERSION,
     registryId,
     name,
@@ -827,6 +832,7 @@ export function buildStaticRegistry(opts: BuildStaticRegistryOptions): BuildStat
       providers: '/v0.1/providers/index.json',
     },
     capabilities: {
+      ...(contributions ? { contributions: true } : {}),
       cors: true,
       etag: true,
       offlineSearchIndex: true,

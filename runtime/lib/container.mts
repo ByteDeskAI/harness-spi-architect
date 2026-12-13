@@ -6,6 +6,7 @@ import { containsBinding, isMessagingWrite, mentionFeatureError, requiresBoundSo
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  PACKAGE_VERSION,
   SPI_VERSION,
   assertValidContractId,
   assertValidProviderId,
@@ -13,7 +14,9 @@ import {
   contractProvidersDir,
   contractToEnvVar,
   expandTilde,
+  hashFileSha256,
   readJsonSafe,
+  resolveProviderEntrypointFile,
   resolveSpiHome,
   spiBindingsPath,
   spiConfigPath,
@@ -49,12 +52,15 @@ import type {
   HealthCheckResult,
   InjectedProviderEntry,
   InjectedProvidersMap,
+  LockfileEnforcementMode,
+  LockfileViolation,
   PermissionCheckResult,
   PipelineInvocationResult,
   PipelinePolicy,
   ProviderDescriptor,
   ProviderEntry,
   ProviderInvokeOutcome,
+  RegistryLockfile,
   ResolutionCandidateTrace,
   ResolutionTier,
   SingletonInvocationResult,
@@ -116,14 +122,24 @@ function normalizeInjectedEntry<TContract extends SpiContractDef>(
   const rawList: readonly unknown[] = Array.isArray(entry) ? entry : [entry];
   return rawList.map((raw) => {
     const item = raw as AnyInjectedProviderValue;
+    // Preserve handler identity for bound calls, including replacements on
+    // an injected instance. Dispatch the exact method selected at resolution.
+    let handler = item.invoke;
+    let invoke = handler.bind(item);
     return {
       id: item.id,
       contractVersion: item.contractVersion,
       features: item.features,
       priority: item.priority,
       stage: item.stage,
-      invoke: (op: string, params: Record<string, unknown>) =>
-        (item.invoke as (opName: string, opParams: Record<string, unknown>) => Promise<unknown> | unknown)(op, params),
+      get invoke(): DynamicInjectedProvider['invoke'] {
+        const current = item.invoke;
+        if (current !== handler) {
+          handler = current;
+          invoke = current.bind(item);
+        }
+        return invoke;
+      },
     };
   });
 }
@@ -178,12 +194,18 @@ interface WorkspaceBindingsCacheEntry {
   readonly record: WorkspaceBindingsRecord | null;
 }
 
+interface WorkspaceLockfileCacheEntry {
+  readonly stat: StatSignature;
+  readonly lockfile: RegistryLockfile | null;
+}
+
 const DEFAULT_TRANSPORT_REGISTRY = TransportRegistry.createDefault();
 const contractsDirCache = new Map<string, DirListingCacheEntry>();
 const providersDirFilesCache = new Map<string, DirListingCacheEntry>();
 const descriptorFileCache = new Map<string, DescriptorFileCacheEntry>();
 const userBindingsCache = new Map<string, UserBindingsCacheEntry>();
 const workspaceBindingsCache = new Map<string, WorkspaceBindingsCacheEntry>();
+const workspaceLockfileCache = new Map<string, WorkspaceLockfileCacheEntry>();
 
 function readLstatSignature(filePath: string): StatSignature | null {
   try {
@@ -257,6 +279,44 @@ export function clearContainerCache(): void {
   descriptorFileCache.clear();
   userBindingsCache.clear();
   workspaceBindingsCache.clear();
+  workspaceLockfileCache.clear();
+}
+
+function normalizeLockfileMode(
+  explicit: LockfileEnforcementMode | string | null | undefined,
+  env: NodeJS.ProcessEnv,
+): LockfileEnforcementMode {
+  const raw = (explicit ?? env.HARNESS_SPI_LOCKFILE_MODE ?? 'off').trim().toLowerCase();
+  if (raw === 'strict' || raw === 'warn' || raw === 'off') return raw;
+  return 'off';
+}
+
+interface LoadedWorkspaceLockfile {
+  readonly status: 'ok' | 'missing' | 'invalid';
+  readonly path: string;
+  readonly lockfile: RegistryLockfile | null;
+}
+
+function readWorkspaceLockfile(lockfilePath: string): LoadedWorkspaceLockfile {
+  const abs = path.resolve(lockfilePath);
+  const sig = readLstatSignature(abs);
+  if (!sig) {
+    workspaceLockfileCache.delete(abs);
+    return { status: 'missing', path: abs, lockfile: null };
+  }
+  const cached = workspaceLockfileCache.get(abs);
+  if (cached && sameStatSignature(cached.stat, sig)) {
+    return cached.lockfile
+      ? { status: 'ok', path: abs, lockfile: cached.lockfile }
+      : { status: 'invalid', path: abs, lockfile: null };
+  }
+  const data = readJsonSafe<Partial<RegistryLockfile> | null>(abs, null);
+  const valid = Boolean(data && data.contracts && typeof data.contracts === 'object' && !Array.isArray(data.contracts));
+  const lockfile = valid ? (data as RegistryLockfile) : null;
+  workspaceLockfileCache.set(abs, { stat: sig, lockfile });
+  return lockfile
+    ? { status: 'ok', path: abs, lockfile }
+    : { status: 'invalid', path: abs, lockfile: null };
 }
 
 export function readUserBindings({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}): UserBindingsFile {
@@ -697,6 +757,8 @@ export interface ResolutionPlan {
   readonly directive: string;
   readonly selected: SelectedCandidate[];
   readonly candidates: ResolutionCandidateTrace[];
+  readonly lockfileMode?: LockfileEnforcementMode;
+  readonly lockfileWarnings?: readonly LockfileViolation[];
 }
 
 export interface ResolveOptions {
@@ -706,7 +768,41 @@ export interface ResolveOptions {
   cardinality?: Cardinality;
 }
 
-export interface SingletonInvokeOptions<TResult = unknown> {
+const acceptsBinding = Symbol('acceptsBinding');
+
+/** Local provider continuity check. Keep credentials and routing details off the wire. */
+export class SingletonBinding {
+  #scope?: symbol;
+  #fingerprint?: string;
+  #invoke?: SelectedInjectedCandidate['invoke'];
+
+  [acceptsBinding](scope: symbol, contract: string, candidate: SelectedCandidate, env: NodeJS.ProcessEnv): boolean {
+    if (this.#scope && this.#scope !== scope) return false;
+    // Re-registration refreshes the timestamp even with identical routing.
+    const target = candidate.kind === 'registry'
+      ? [candidate.file, {
+          ...candidate.descriptor,
+          metadata: { ...candidate.descriptor.metadata, registeredAt: undefined },
+        }]
+      : [candidate.features];
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify([
+      contract, candidate.kind, candidate.id, candidate.contractVersion, target, env.HARNESS_SPI_SESSION_BINDING,
+    ])).digest('hex');
+    const invoke = candidate.kind === 'injected' ? candidate.invoke : undefined;
+    if (this.#fingerprint === undefined) {
+      this.#scope = scope;
+      this.#fingerprint = fingerprint;
+      this.#invoke = invoke;
+    }
+    return this.#fingerprint === fingerprint && this.#invoke === invoke;
+  }
+}
+
+export interface SingletonCallOptions {
+  readonly binding?: SingletonBinding;
+}
+
+export interface SingletonInvokeOptions<TResult = unknown> extends SingletonCallOptions {
   requiredFeatures?: readonly string[];
   contractRange?: string | null;
   includePrerelease?: boolean;
@@ -768,6 +864,8 @@ export interface SpiContainerOptions<TRegistry extends ContractRegistryMap<TRegi
   transports?: TransportRegistry;
   strategies?: PipelineStrategyRegistry;
   middlewares?: readonly SpiInvocationMiddleware[];
+  lockfileMode?: LockfileEnforcementMode;
+  lockfilePath?: string | null;
 }
 
 export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = SpiContractRegistry>
@@ -779,6 +877,9 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
   readonly config: SpiConfig;
   readonly transports: TransportRegistry;
   readonly strategies: PipelineStrategyRegistry;
+  readonly lockfileMode: LockfileEnforcementMode;
+  readonly lockfilePath: string | null;
+  readonly #bindingScope = Symbol('container');
   private readonly circuitBreaker: CircuitBreakerMiddleware;
   private readonly middlewares: SpiInvocationMiddleware[];
   private readonly injected = new Map<string, readonly DynamicInjectedProvider[]>();
@@ -786,10 +887,12 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
   constructor(options: SpiContainerOptions<TRegistry> = {}) {
     this.env = options.env ?? process.env;
     this.workspaceRoot = options.workspaceRoot ?? null;
-    this.caller = options.caller ?? 'harness-spi@0.4.0';
+    this.caller = options.caller ?? `harness-spi@${PACKAGE_VERSION}`;
     this.config = readSpiConfig({ env: this.env });
     this.transports = options.transports ? options.transports.clone() : TransportRegistry.createDefault();
     this.strategies = options.strategies ? options.strategies.clone() : PipelineStrategyRegistry.createDefault();
+    this.lockfileMode = normalizeLockfileMode(options.lockfileMode, this.env);
+    this.lockfilePath = options.lockfilePath ?? null;
     this.circuitBreaker = new CircuitBreakerMiddleware();
     this.middlewares = [...(options.middlewares ?? [])];
     if (options.injected) {
@@ -1014,6 +1117,47 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
     const discovered = listProviders(contractId, { env: this.env, transports: this.transports });
     const eligible: SelectedRegistryCandidate[] = [];
 
+    const lockfileWarnings: LockfileViolation[] = [];
+    let lockfileLoaded: LoadedWorkspaceLockfile | null = null;
+    if (this.lockfileMode !== 'off') {
+      const targetLockPath = this.lockfilePath
+        ? path.resolve(this.workspaceRoot ?? process.cwd(), this.lockfilePath)
+        : this.workspaceRoot
+          ? path.join(path.resolve(this.workspaceRoot), 'harness-spi.lock.json')
+          : null;
+      if (targetLockPath) {
+        lockfileLoaded = readWorkspaceLockfile(targetLockPath);
+        if (lockfileLoaded.status === 'missing') {
+          lockfileWarnings.push({
+            contract: contractId,
+            reason: 'missing-lockfile',
+            detail: `Lockfile not found at ${lockfileLoaded.path}`,
+          });
+        } else if (lockfileLoaded.status === 'invalid') {
+          lockfileWarnings.push({
+            contract: contractId,
+            reason: 'invalid-lockfile',
+            detail: `Invalid or unreadable lockfile at ${lockfileLoaded.path}`,
+          });
+        } else if (!lockfileLoaded.lockfile?.contracts?.[contractId]) {
+          lockfileWarnings.push({
+            contract: contractId,
+            reason: 'unlocked-contract',
+            detail: `Contract "${contractId}" is not pinned in ${lockfileLoaded.path}`,
+          });
+        }
+      } else {
+        lockfileWarnings.push({
+          contract: contractId,
+          reason: 'missing-lockfile',
+          detail: 'No workspaceRoot or lockfilePath configured for lockfile enforcement',
+        });
+      }
+    }
+
+    const lockedEntry = lockfileLoaded?.status === 'ok' ? lockfileLoaded.lockfile?.contracts?.[contractId] ?? null : null;
+    const contractLevelLockViolation = lockfileWarnings[0] ?? null;
+
     for (const entry of discovered) {
       const { descriptor, permissions, health } = entry;
       const explicitVer = descriptor.contractVersion ? String(descriptor.contractVersion).trim() : null;
@@ -1070,6 +1214,64 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
         continue;
       }
 
+      if (this.lockfileMode !== 'off') {
+        let providerViolation: LockfileViolation | null = contractLevelLockViolation;
+        if (!providerViolation && lockedEntry) {
+          if (lockedEntry.resolvedVersion && effectiveVer !== lockedEntry.resolvedVersion) {
+            providerViolation = {
+              contract: contractId,
+              providerId: descriptor.id,
+              reason: 'lockfile-version-mismatch',
+              detail: `provider contractVersion ${effectiveVer} does not match locked version ${lockedEntry.resolvedVersion}`,
+            };
+          } else {
+            const pinnedProvider = lockedEntry.providers?.[descriptor.id];
+            if (pinnedProvider?.contractVersion && effectiveVer !== pinnedProvider.contractVersion) {
+              providerViolation = {
+                contract: contractId,
+                providerId: descriptor.id,
+                reason: 'lockfile-provider-version-mismatch',
+                detail: `provider "${descriptor.id}" contractVersion ${effectiveVer} does not match pinned ${pinnedProvider.contractVersion}`,
+              };
+            } else if (pinnedProvider?.entrypointSha256) {
+              const entryFile = resolveProviderEntrypointFile(descriptor, this.env);
+              const actualSha = entryFile ? hashFileSha256(entryFile) : null;
+              if (!actualSha) {
+                providerViolation = {
+                  contract: contractId,
+                  providerId: descriptor.id,
+                  reason: 'lockfile-entrypoint-missing',
+                  detail: `provider "${descriptor.id}" entrypoint file missing or unreadable`,
+                };
+              } else if (actualSha !== pinnedProvider.entrypointSha256) {
+                providerViolation = {
+                  contract: contractId,
+                  providerId: descriptor.id,
+                  reason: 'lockfile-entrypoint-mismatch',
+                  detail: `provider "${descriptor.id}" entrypoint SHA-256 mismatch (expected ${pinnedProvider.entrypointSha256}, got ${actualSha})`,
+                };
+              }
+            }
+          }
+        }
+        if (providerViolation) {
+          if (providerViolation !== contractLevelLockViolation) {
+            lockfileWarnings.push(providerViolation);
+          }
+          if (this.lockfileMode === 'strict') {
+            trace.push({
+              id: descriptor.id,
+              status: 'skipped',
+              reason: 'lockfile-violation',
+              detail: providerViolation.detail,
+              contractVersion: effectiveVer,
+              transport: descriptor.transport,
+            });
+            continue;
+          }
+        }
+      }
+
       eligible.push({ kind: 'registry', contractVersion: effectiveVer, ...entry });
       trace.push({
         id: descriptor.id,
@@ -1082,6 +1284,11 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
       });
     }
 
+    const lockMeta =
+      this.lockfileMode !== 'off'
+        ? { lockfileMode: this.lockfileMode, ...(lockfileWarnings.length > 0 ? { lockfileWarnings } : {}) }
+        : {};
+
     eligible.sort((a, b) => {
       const p = Number(b.descriptor.priority ?? 0) - Number(a.descriptor.priority ?? 0);
       if (p !== 0) return p;
@@ -1093,29 +1300,29 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
     if (cardinality === 'singleton') {
       if (envRaw) {
         const hit = eligible.find((e) => e.id === envRaw);
-        if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'env', directive: envRaw, selected: [hit], candidates: trace };
+        if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'env', directive: envRaw, selected: [hit], candidates: trace, ...lockMeta };
       }
       if (wsBind) {
         const pref = Array.isArray(wsBind.preferred) ? wsBind.preferred : wsBind.provider ? [wsBind.provider] : [];
         for (const id of pref) {
           if (id === 'builtin' || id === 'disabled') {
-            return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'workspace', directive: id, selected: [], candidates: trace };
+            return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'workspace', directive: id, selected: [], candidates: trace, ...lockMeta };
           }
           const hit = eligible.find((e) => e.id === id);
-          if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'workspace', directive: id, selected: [hit], candidates: trace };
+          if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'workspace', directive: id, selected: [hit], candidates: trace, ...lockMeta };
         }
       }
       if (userBind?.provider) {
         if (userBind.provider === 'builtin' || userBind.provider === 'disabled') {
-          return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'user-binding', directive: userBind.provider, selected: [], candidates: trace };
+          return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'user-binding', directive: userBind.provider, selected: [], candidates: trace, ...lockMeta };
         }
         const hit = eligible.find((e) => e.id === userBind.provider);
-        if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'user-binding', directive: userBind.provider, selected: [hit], candidates: trace };
+        if (hit) return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'user-binding', directive: userBind.provider, selected: [hit], candidates: trace, ...lockMeta };
       }
       if (eligible[0]) {
-        return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'auto-priority', directive: eligible[0].id, selected: [eligible[0]], candidates: trace };
+        return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'auto-priority', directive: eligible[0].id, selected: [eligible[0]], candidates: trace, ...lockMeta };
       }
-      return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'fallback', directive: 'builtin', selected: [], candidates: trace };
+      return { contract: contractId, contractRange: contractRange || null, cardinality, tier: 'fallback', directive: 'builtin', selected: [], candidates: trace, ...lockMeta };
     }
 
     const explicitOrder = envRaw
@@ -1145,6 +1352,7 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
       directive: ordered.map((e) => e.id).join(',') || 'none',
       selected: ordered,
       candidates: trace,
+      ...lockMeta,
     };
   }
 
@@ -1153,6 +1361,7 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
     candidate: SelectedCandidate,
     op: string,
     params: Record<string, unknown>,
+    binding?: SingletonBinding,
   ): Promise<ProviderInvokeOutcome<TResult>> {
     const mwCtx: InvocationMiddlewareContext = {
       contract: contractId,
@@ -1163,6 +1372,13 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
     };
 
     const coreExec = async (): Promise<ProviderInvokeOutcome<TResult>> => {
+      // Middleware can yield between selection and dispatch.
+      if (binding && this.middlewares.length && !binding[acceptsBinding](this.#bindingScope, contractId, candidate, this.env)) {
+        return {
+          ok: false, provider: candidate.id, notDispatched: true,
+          error: { code: 'UNAVAILABLE', message: 'Provider binding changed before dispatch' },
+        };
+      }
       if (candidate.kind === 'injected') {
         const error = mentionFeatureError(contractId, params, candidate);
         if (error) return { ok: false, provider: candidate.id, notDispatched: true, error };
@@ -1216,6 +1432,7 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
     op: string,
     params: Record<string, unknown> = {},
     {
+      binding,
       requiredFeatures = [],
       contractRange = null,
       includePrerelease = false,
@@ -1228,8 +1445,12 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
       return { ok: false, disabled: true, provider: null, tier: plan.tier, error: { code: 'UNAVAILABLE', message: 'Contract disabled by binding' } };
     }
     const winner = plan.selected[0];
+    if (binding && (!winner || !binding[acceptsBinding](this.#bindingScope, contractId, winner, this.env))) {
+      const message = winner ? 'Selected provider changed' : 'No provider available for bound invocation';
+      return { ok: false, provider: null, tier: plan.tier, error: { code: 'UNAVAILABLE', message } };
+    }
     if (winner) {
-      const res = await this.runCandidate<TResult>(contractId, winner, op, params);
+      const res = await this.runCandidate<TResult>(contractId, winner, op, params, binding);
       if (res.ok) {
         return {
           ok: true,
@@ -1242,7 +1463,7 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
           meta: res.meta || {},
         };
       }
-      if (failMode === 'fail-closed' || !fallback || isMessagingWrite(contractId, op) || requiresMentions(contractId, params)) {
+      if (binding || failMode === 'fail-closed' || !fallback || isMessagingWrite(contractId, op) || requiresMentions(contractId, params)) {
         return { ok: false, provider: winner.id, tier: plan.tier, error: res.error };
       }
       const fb = await fallback(op, params, { reason: 'provider-error', error: res.error, failedProvider: winner.id });
@@ -1409,6 +1630,8 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
         stage: s.kind === 'injected' ? s.stage : s.descriptor.stage || 'default',
       })),
       candidates: plan.candidates,
+      ...(plan.lockfileMode ? { lockfileMode: plan.lockfileMode } : {}),
+      ...(plan.lockfileWarnings ? { lockfileWarnings: plan.lockfileWarnings } : {}),
     };
   }
 }
@@ -1416,7 +1639,9 @@ export class SpiContainer<TRegistry extends ContractRegistryMap<TRegistry> = Spi
 export class SpiContainerBuilder<TRegistry extends ContractRegistryMap<TRegistry> = SpiContractRegistry> {
   private env: NodeJS.ProcessEnv = process.env;
   private workspaceRoot: string | null = null;
-  private caller = 'harness-spi@0.4.0';
+  private caller = `harness-spi@${PACKAGE_VERSION}`;
+  private lockfileMode: LockfileEnforcementMode | undefined;
+  private lockfilePath: string | null | undefined;
   private readonly transports = TransportRegistry.createDefault();
   private readonly strategies = PipelineStrategyRegistry.createDefault();
   private readonly middlewares: SpiInvocationMiddleware[] = [];
@@ -1434,6 +1659,16 @@ export class SpiContainerBuilder<TRegistry extends ContractRegistryMap<TRegistry
 
   withCaller(caller: string): this {
     this.caller = caller;
+    return this;
+  }
+
+  withLockfileMode(mode: LockfileEnforcementMode): this {
+    this.lockfileMode = mode;
+    return this;
+  }
+
+  withLockfilePath(filePath: string | null): this {
+    this.lockfilePath = filePath;
     return this;
   }
 
@@ -1473,6 +1708,8 @@ export class SpiContainerBuilder<TRegistry extends ContractRegistryMap<TRegistry
       transports: this.transports,
       strategies: this.strategies,
       middlewares: this.middlewares,
+      ...(this.lockfileMode !== undefined ? { lockfileMode: this.lockfileMode } : {}),
+      ...(this.lockfilePath !== undefined ? { lockfilePath: this.lockfilePath } : {}),
     });
     for (const [contractId, providers] of this.injected.entries()) {
       container.inject(contractId, providers);

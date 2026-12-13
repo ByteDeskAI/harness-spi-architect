@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, migration]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-13T08:45:00Z"
+stale_after: "2027-06-13T08:45:00Z"
 ---
 
 Run this walkthrough from a [source checkout](installation.md) using Node.js 22.18 or later. Work on a disposable copy. The example has three small modules, synthetic fixture data and no external services.
@@ -87,4 +87,4 @@ Rollback restores the exact import and removes the unchanged generated artifacts
 
 ## Supported source patterns
 
-Keep source paths within 240 characters. Each consumer, generated file and receipt must fit within 1 MiB to allow rollback. The planner checks top-level tokens and rejects ambiguous declarations, interpolated templates and overloads. Use one named `export async function` accepting one flat object and returning another. Use a separate, standalone, leading named import with an explicit relative file extension per TypeScript consumer. Aliases, barrel re-exports, multiple imports on one line and automatic rewriting of JavaScript consumers are outside the supported subset. The host must be able to load TypeScript modules. Use your own adapter for different call shapes. See [generation](generation.md) and [security](security.md).
+Keep source paths within 240 characters. Each consumer, generated file and receipt must fit within 1 MiB to allow rollback. The planner checks top-level tokens and rejects ambiguous declarations, interpolated templates and overloads. Use one named `export async function` accepting one bounded JSON-compatible object (scalars, optional/nullable fields, typed arrays, and nested objects) and returning another. TypeScript consumers may use standalone, aliased (`import { quote as calc }`), or multi-symbol named leading imports (with leading block comments or multiline prior imports) with an explicit relative file extension; multi-symbol imports split the migrated symbol onto a companion port import and restore byte-for-byte on rollback. Barrel re-exports and automatic rewriting of JavaScript consumers remain outside the supported subset. The host must be able to load TypeScript modules. Use your own adapter for different call shapes. See [generation](generation.md) and [security](security.md).

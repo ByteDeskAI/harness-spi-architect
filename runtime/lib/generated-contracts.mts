@@ -2,6 +2,53 @@
 // Generated from `catalog/src/contracts.mts` via `lib/spi-codegen/registry-emitter.mts`.
 import type { SpiContractDef, SpiOperationDef } from './types.mts';
 
+// === session-wakeup@1 (v1.0.0) ===
+
+export interface WakeReceipt {
+  readonly requestId: string;
+  readonly state: 'unknown' | 'pending' | 'accepted' | 'declined';
+}
+
+export interface SessionWakeupV1CapabilitiesParams {
+}
+
+export interface SessionWakeupV1CapabilitiesResult {
+  readonly modes: ('notify' | 'resume' | 'launch')[];
+}
+
+export interface SessionWakeupV1WakeParams {
+  readonly requestId: string;
+  readonly mode: 'notify' | 'resume' | 'launch';
+}
+
+export interface SessionWakeupV1WakeResult {
+  readonly requestId: string;
+  readonly state: 'unknown' | 'pending' | 'accepted' | 'declined';
+}
+
+export interface SessionWakeupV1StatusParams {
+  readonly requestId: string;
+}
+
+export interface SessionWakeupV1StatusResult {
+  readonly requestId: string;
+  readonly state: 'unknown' | 'pending' | 'accepted' | 'declined';
+}
+
+export interface SessionWakeupV1
+  extends SpiContractDef<
+    'session-wakeup@1',
+    'singleton',
+    {
+      capabilities: SpiOperationDef<SessionWakeupV1CapabilitiesParams, SessionWakeupV1CapabilitiesResult>;
+      wake: SpiOperationDef<SessionWakeupV1WakeParams, SessionWakeupV1WakeResult>;
+      status: SpiOperationDef<SessionWakeupV1StatusParams, SessionWakeupV1StatusResult>;
+    },
+    Record<string, Record<string, unknown>>
+  > {}
+
+export type SessionWakeupV1ErrorCode = 'INVALID_PARAMS' | 'UNAVAILABLE';
+
 // === harness-discovery@1 (v1.0.0) ===
 
 /** Detected AI coding harness inventory record. */
@@ -1145,6 +1192,7 @@ export interface PluginLifecycleV01
 export type PluginLifecycleV01ErrorCode = 'INVALID_PARAMS' | 'UNSUPPORTED_OP' | 'UNAVAILABLE';
 
 export interface GeneratedSpiContractRegistry {
+  'session-wakeup@1': SessionWakeupV1;
   'harness-discovery@1': HarnessDiscoveryV1;
   'policy-guard@1': PolicyGuardV1;
   'harness-catalog@1': HarnessCatalogV1;

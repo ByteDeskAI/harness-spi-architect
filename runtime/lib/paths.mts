@@ -3,12 +3,25 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseContractEpoch } from './semver.mts';
-import type { ContractNamespaceInfo, PermissionCheckResult, SpiVersion } from './types.mts';
+import type { ContractNamespaceInfo, PermissionCheckResult, ProviderDescriptor, SpiVersion } from './types.mts';
 
 export const SPI_VERSION: SpiVersion = '0.2';
 export const SUPPORTED_SPI_VERSIONS: readonly SpiVersion[] = ['0.1', '0.2'];
 export const DEFAULT_CATALOG_URL = 'https://harness-spi.helms.ai/.well-known/harness-spi.json';
+
+function loadPackageVersion(): string {
+  try {
+    const pkgPath = path.resolve(fileURLToPath(new URL('../package.json', import.meta.url)));
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { readonly version?: unknown };
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : '0.13.0';
+  } catch {
+    return '0.13.0';
+  }
+}
+
+export const PACKAGE_VERSION: string = loadPackageVersion();
 
 // Option C compatibility-epoch channels:
 // - Core standard:    harness-discovery@1
@@ -225,6 +238,53 @@ export function checkDescriptorPermissions(filePath: string | null | undefined):
     return { ok: true, mode: st.mode & 0o777 };
   } catch (err) {
     return { ok: false, reason: `invalid-permissions: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+export function resolveProviderEntrypointFile(
+  descriptor: ProviderDescriptor,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const execCfg = descriptor.exec ?? descriptor.transports?.exec;
+  const metaEntry =
+    descriptor.metadata && typeof descriptor.metadata.entrypoint === 'string'
+      ? descriptor.metadata.entrypoint.trim()
+      : '';
+  const candidates: string[] = [];
+  if (metaEntry) candidates.push(metaEntry);
+  if (execCfg) {
+    if (Array.isArray(execCfg.args)) {
+      for (const arg of execCfg.args) {
+        if (typeof arg === 'string' && arg && !arg.startsWith('-')) {
+          candidates.push(arg);
+          break;
+        }
+      }
+    }
+    if (typeof execCfg.command === 'string' && execCfg.command) {
+      candidates.push(execCfg.command);
+    }
+  }
+  for (const raw of candidates) {
+    const expanded = expandTilde(raw, env);
+    if (!path.isAbsolute(expanded)) continue;
+    try {
+      const stat = fs.statSync(expanded);
+      if (stat.isFile()) return expanded;
+    } catch {
+      // Skip non-file or missing candidates.
+    }
+  }
+  return null;
+}
+
+export function hashFileSha256(filePath: string): string | null {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return null;
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+  } catch {
+    return null;
   }
 }
 

@@ -24,7 +24,6 @@ const named = shape({ name }, ['name']);
 const fields = {
   type: 'object',
   minProperties: 1,
-  additionalProperties: { type: ['number', 'boolean', 'string'] },
 };
 const spec = shape(
   {
@@ -104,7 +103,7 @@ export const tools: readonly Tool[] = [
     'write',
   ),
   tool('govern', 'Check forbidden direct imports. Partial scans fail the check.', rules),
-  tool('contract', 'Build a private contract and linked TCK from flat synthetic JSON fixtures.', spec),
+  tool('contract', 'Build a private contract and linked TCK from bounded synthetic JSON fixtures.', spec),
   tool(
     'plan',
     'Preview a guarded kernel and optional import rewrites. Review the returned planId before applying.',

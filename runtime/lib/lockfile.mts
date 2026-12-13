@@ -2,22 +2,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SPI_VERSION, readJsonSafe, sha256Hex, spiConfigPath } from './paths.mts';
+import { listProviders } from './container.mts';
+import {
+  SPI_VERSION,
+  hashFileSha256,
+  readJsonSafe,
+  resolveProviderEntrypointFile,
+  sha256Hex,
+  spiConfigPath,
+} from './paths.mts';
 import type {
   LockVerifyMismatch,
   LockVerifyResult,
   RegistryLockEntry,
+  RegistryLockProviderEntry,
   RegistryLockfile,
   SpiConfig,
   WorkspaceBindingsFile,
 } from './types.mts';
 import { ContractUriResolver, fetchJsonFromResolvedLocation } from './uri-resolver.mts';
 
+export { hashFileSha256, resolveProviderEntrypointFile };
+
 export interface GenerateLockfileOptions {
   readonly workspaceRoot?: string;
   readonly contracts?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly lockfileName?: string;
+  readonly includeProviders?: boolean;
 }
 
 export interface GenerateLockfileSuccess {
@@ -151,6 +163,7 @@ export async function generateLockfile({
   contracts,
   env = process.env,
   lockfileName = 'harness-spi.lock.json',
+  includeProviders = false,
 }: GenerateLockfileOptions = {}): Promise<GenerateLockfileResult> {
   const absRoot = path.resolve(workspaceRoot);
   const lockfilePath = path.join(absRoot, lockfileName);
@@ -204,6 +217,23 @@ export async function generateLockfile({
         ? tckRes.meta?.sha256 || sha256Hex(`${JSON.stringify(tckRes.suite, null, 2)}\n`)
         : null;
 
+    let providersPin: Record<string, RegistryLockProviderEntry> | undefined;
+    if (includeProviders) {
+      const registered = listProviders(contractId, { env }).sort((a, b) => a.id.localeCompare(b.id));
+      const pinned: Record<string, RegistryLockProviderEntry> = {};
+      for (const item of registered) {
+        const entryFile = resolveProviderEntrypointFile(item.descriptor, env);
+        const entrySha = entryFile ? hashFileSha256(entryFile) : null;
+        pinned[item.id] = {
+          ...(item.descriptor.contractVersion ? { contractVersion: item.descriptor.contractVersion } : {}),
+          ...(entrySha ? { entrypointSha256: entrySha } : {}),
+        };
+      }
+      if (Object.keys(pinned).length > 0) {
+        providersPin = pinned;
+      }
+    }
+
     entries[contractId] = {
       contract: contractId,
       resolvedVersion,
@@ -211,6 +241,7 @@ export async function generateLockfile({
       contractSha256,
       tckUrl,
       tckSha256,
+      ...(providersPin ? { providers: providersPin } : {}),
     };
   }
 
@@ -336,7 +367,37 @@ export async function verifyLockfile({
       }
     }
 
-    if (contractValid && tckValid) {
+    let providersValid = true;
+    if (entry.providers && typeof entry.providers === 'object') {
+      const registered = new Map(listProviders(contractName, { env }).map((item) => [item.id, item]));
+      for (const [providerId, pin] of Object.entries(entry.providers).sort(([a], [b]) => a.localeCompare(b))) {
+        const current = registered.get(providerId);
+        if (!current) {
+          missing.push(`${contractName}#provider:${providerId}`);
+          providersValid = false;
+          continue;
+        }
+        if (pin.entrypointSha256) {
+          const entryFile = resolveProviderEntrypointFile(current.descriptor, env);
+          const actualSha = entryFile ? hashFileSha256(entryFile) : null;
+          if (!actualSha || actualSha !== pin.entrypointSha256) {
+            mismatches.push({
+              contract: contractName,
+              artifact: 'provider',
+              uri: entryFile ?? `provider://${providerId}`,
+              expectedSha256: pin.entrypointSha256,
+              actualSha256: actualSha,
+              reason: actualSha
+                ? `Provider "${providerId}" entrypoint SHA-256 mismatch (expected ${pin.entrypointSha256}, got ${actualSha})`
+                : `Provider "${providerId}" entrypoint file missing or unreadable`,
+            });
+            providersValid = false;
+          }
+        }
+      }
+    }
+
+    if (contractValid && tckValid && providersValid) {
       verified.push(contractName);
     }
   }

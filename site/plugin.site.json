@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "Helms-AI/marketplace",
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-13",
+      "summary": "Support nested objects, optional fields, nullable fields, typed arrays, and string-literal unions in extraction, blueprint generation, and verification; support multi-symbol and aliased named import rewrites with exact-hash rollback; and unify the pinned Harness SPI runtime to 0.13.0."
+    },
     {
       "version": "0.4.3",
       "date": "2026-12-13",

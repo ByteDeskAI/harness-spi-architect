@@ -6,15 +6,15 @@ status: stable
 tags: [harness-spi-architect, generation]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-13T08:45:00Z"
+stale_after: "2027-06-13T08:45:00Z"
 ---
 
-A contract describes the request, expected response and behavior. The provider contains business logic. First run `architect_catalog` to check the eleven pinned contracts and 44 operations. If an existing contract fits, reuse it via the [SPI tool surface](reference.md).
+A contract describes the request, expected response and behavior. The provider contains business logic. First run `architect_catalog` to check the twelve pinned contracts and 47 operations. If an existing contract fits, reuse it via the [SPI tool surface](reference.md).
 
 ## From a function
 
-`architect_extract` takes a repository-relative TypeScript source, exported symbol and private capability name. It recognizes top-level async exports with one argument and an explicit Promise result. The input and output can be inline records, local interfaces or local object type aliases. Keep fields required and scalar. Imported generic types and optional or nested fields need a manual draft.
+`architect_extract` takes a repository-relative TypeScript source, exported symbol and private capability name. It recognizes top-level async exports with one argument and an explicit Promise result. The input and output can be inline records, local interfaces or local object type aliases with scalar, optional (`?`), nullable (`T | null`), typed array (`T[]`, `readonly T[]`, `Array<T>`), string-literal union, and bounded-depth nested object fields. Imported generic types, intersections, heterogeneous unions, and cyclic types still require a manual draft.
 
 The result includes evidence, candidate importers, a contract, a test suite and a proposed spec. Confirm field meanings, add real synthetic examples and select the callers yourself. Inferred zero values are placeholders. See the [pricing exercise](migration.md).
 

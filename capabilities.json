@@ -1,7 +1,7 @@
 {
   "spiVersion": "0.2",
   "plugin": "harness-spi-architect",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "role": "architect",
   "accessStack": [
     "mcp",

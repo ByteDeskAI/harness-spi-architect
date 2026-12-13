@@ -6,6 +6,8 @@ import { SpiCatalogClient } from './catalog-client.mts';
 import {
   SpiContainer,
   SpiContainerBuilder,
+  SingletonBinding,
+  type SingletonCallOptions,
   clearContainerCache,
   type SpiContractInvoker,
 } from './container.mts';
@@ -111,6 +113,7 @@ export {
   // Flagship & Core Runtime
   SpiContainer,
   SpiContainerBuilder,
+  SingletonBinding,
   clearContainerCache,
   SpiPathResolver,
   SpiCatalogClient,
@@ -184,6 +187,7 @@ export type {
   RunProviderMainOptions,
   RunningUnixProviderServer,
   ServeUnixSocketOptions,
+  SingletonCallOptions,
   SingletonPortOptions,
   SpiContractInvoker,
   SpiContractPort,

@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T06:17:00Z"
-stale_after: "2027-06-13T06:17:00Z"
+  at: "2026-12-13T08:45:00Z"
+stale_after: "2027-06-13T08:45:00Z"
 ---
 
 ## Local checks
@@ -52,7 +52,7 @@ npm --prefix site test
 
 `runtime.lock.json` records the upstream revision, release, file digests and executable flags. The pinning command marks only the nested npm package as non-publishable before hashing. This prevents the marketplace release job from stamping its version onto Harness SPI. Runtime implementation files are copied verbatim. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
 
-Architect 0.4.3 keeps Harness SPI 0.9.0 and takes the Rulebook Engine 0.1.1 catalog from a separate commit. The conformance fixtures use the public `rulebook-global-hub` name for rule provenance and its GitHub URL for subscriptions. The `--catalog-commit` option selects three files together from that revision. The lock records their names in `catalog.paths` and the revision in `catalog.commit`.
+Architect 0.5.0 unifies the pinned runtime and catalog on Harness SPI 0.13.0 (`3909980091ff044751376afe947d2e5d43ecd795`). An optional `--catalog-commit` flag remains available when pinning the three catalog files separately (`catalog/src/contracts.mts`, `catalog/src/tck.mts`, `lib/generated-contracts.mts`).
 
 - `catalog/src/contracts.mts` defines the contract revisions.
 - `catalog/src/tck.mts` contains the matching conformance suites.
