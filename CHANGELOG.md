@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-12
+
+- Resolve reviewed TypeScript files referenced by their emitted JavaScript names. An exact JavaScript target keeps priority.
+
 ## 0.4.0 — 2026-12-12
 
 - Check imports from operator-approved source files by exact path and SHA-256. Show reviewed files in Studio and keep governance incomplete on changed or missing approvals.

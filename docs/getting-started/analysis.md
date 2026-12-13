@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-13T01:50:30Z"
-stale_after: "2027-06-13T01:50:30Z"
+  at: "2026-12-13T01:58:00Z"
+stale_after: "2027-06-13T01:58:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -157,6 +157,8 @@ The `unresolved` counts group unverified imports by `resolutionReason`. An `excl
 If a limit affects the result, inspect the warnings and run again with a narrower root. Adjust path rules to match that root. See the [overview](overview.md) for the rest of the migration workflow.
 
 ## Review protected source imports
+
+For a relative JavaScript import, approve the actual source path. If `./check-secrets.mjs` refers to `check-secrets.mts`, approve the `.mts` file. Architect also maps `.cjs` to `.cts`, `.js` to `.ts` and `.jsx` to `.tsx`. An existing JavaScript target takes precedence and requires its own approval if protected.
 
 A file such as `lib/secrets.mjs` may contain application code for handling credentials. Check that the file holds source code safe to analyze. Obtain its SHA-256 digest from a trusted, reviewed revision. Pass that digest and the exact path relative to the workspace root using `--reviewed-source`. Repeat the flag for each approved file, including every eligible Go file in a protected package and its tests. Keep the approved values outside the scanned repository.
 

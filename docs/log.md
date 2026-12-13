@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Released 0.4.1 to resolve [reviewed TypeScript sources](getting-started/analysis.md) imported with JavaScript extensions.
+
 - Released 0.4.0 with [reviewed source imports](getting-started/analysis.md), [CLI and MCP startup options](getting-started/reference.md) and [approval guidance](getting-started/security.md).
 
 - Released 0.3.3 with [path-only resolution and Go operation evidence](getting-started/analysis.md). Added [strict checkout validation](getting-started/maintenance.md) alongside package validation.

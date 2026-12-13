@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.4.1",
+      "date": "2026-12-12",
+      "summary": "Resolve reviewed TypeScript files referenced by their emitted JavaScript names. An exact JavaScript target keeps priority."
+    },
     {
       "version": "0.4.0",
       "date": "2026-12-12",

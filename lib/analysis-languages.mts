@@ -227,12 +227,16 @@ function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<st
     if (paths.has(file)) return { from, line, to: file, kind: 'local' };
     const targetOnly = targets.file(file);
     if (targetOnly) return { from, line, to: file, kind: 'local', specifier, targetOnly };
+    // An emitted .mjs/.cjs/.js/.jsx name may refer to reviewed TypeScript.
+    // A real protected JS target must retain priority over this substitution.
+    if (/\.[cm]?jsx?$/u.test(file)) {
+      const sourceFile = file.replace(/j(sx?)$/u, 't$1');
+      if (paths.has(sourceFile)) return { from, line, to: sourceFile, kind: 'local' };
+    }
     // Missing or blocked assets must not resolve to a similarly named source or index.
     if (isAssetPath(file) || excludedPath(file)) {
       return { from, to: specifier, kind: 'unresolved', line, resolutionReason: unresolved(file) };
     }
-    candidates.push(file);
-    if (/\.[cm]?jsx?$/u.test(file)) candidates.push(file.replace(/j(sx?)$/u, 't$1'));
     for (const extension of jsExtensions) candidates.push(file + extension, file + '/index' + extension);
   } else if (source.language === 'Python') {
     const level = /^\.+/u.exec(specifier)?.[0].length ?? 0;

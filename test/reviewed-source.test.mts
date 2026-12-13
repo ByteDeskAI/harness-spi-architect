@@ -122,6 +122,29 @@ test('review cannot bypass links, nested scopes, ignored paths or decode limits'
   }
 });
 
+test('emitted names resolve reviewed TypeScript but cannot hide an exact protected target', t => {
+  const root = fixture(t);
+  for (const [emitted, source] of [['mjs', 'mts'], ['cjs', 'cts'], ['js', 'ts'], ['jsx', 'tsx']] as const) {
+    const base = 'lib/check-secrets-' + emitted;
+    const caller = write(root, 'checks/credentials-' + emitted + '.spec.ts', 'import "../' + base + '.' + emitted + '";');
+    const target = write(root, base + '.' + source, 'import "node:child_process";');
+    const approved = [caller, target];
+    const read = () => analyze(root, { reviewedSources: approved });
+    const matched = read();
+    assert.equal(matched.truncated, false);
+    assert.equal(matched.edges.find(edge => edge.from === caller.path)?.to, target.path);
+    assert.equal(checkGovernance(matched, [{ from: target.path, to: 'node:child_process' }]).ok, false);
+    const exact = write(root, base + '.' + emitted, 'import "node:net";');
+    const blocked = read();
+    assert.equal(blocked.truncated, true);
+    assert.equal(blocked.edges.find(edge => edge.from === caller.path)?.targetOnly, 'protected');
+    approved.push(exact);
+    const actual = read();
+    assert.equal(actual.truncated, false);
+    assert.equal(actual.edges.find(edge => edge.from === caller.path)?.to, exact.path);
+  }
+});
+
 test('stale digests consume the same total read budget as successful checks', t => {
   const root = fixture(t);
   const reviewedSources: ReviewedSource[] = [];
