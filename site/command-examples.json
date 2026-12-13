@@ -82,6 +82,19 @@
       }
     ]
   },
+  "node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch\nnpm run check:rules": {
+    "harnessPrompt": "Refresh Architect’s plugin-full rules from the public ryanhelms/rulebook-global-hub in an isolated Rulebook home and check the generated instructions.",
+    "steps": [
+      {
+        "harnessPrompt": "Check that no local hub override is active, then use the sibling Rulebook checkout with an empty RULEBOOK_HOME to refresh the public plugin-full pack.",
+        "command": "node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch"
+      },
+      {
+        "harnessPrompt": "Check that Architect’s generated instructions match its canonical rules without changing any files.",
+        "command": "npm run check:rules"
+      }
+    ]
+  },
   "node scripts/pin-runtime.mts --source ../harness-spi --commit \"$(git -C ../harness-spi rev-parse HEAD)\"\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
     "harnessPrompt": "Pin the runtime to the current commit of the adjacent harness-spi checkout. Check the pin and verify this project.",
     "steps": [

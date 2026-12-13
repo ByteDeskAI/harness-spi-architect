@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T05:18:00Z"
-stale_after: "2027-06-13T05:18:00Z"
+  at: "2026-12-13T05:31:00Z"
+stale_after: "2027-06-13T05:31:00Z"
 ---
 
 ## Local checks
@@ -25,6 +25,19 @@ npm run validate
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
 
 Run strict validation at the checkout root and on the staged plugin. This repository sets `claudeShim` to `rules` in `.rules/config.json`. Rulebook generates the project import of `AGENTS.md` in `.claude/rules/rulebook-agent-instructions.md`. Keep those development instructions outside the marketplace package. Use `node .rules/sync.mjs` to regenerate them.
+
+## Refresh the public rules
+
+Both `.rules/config.json` and `site/deploy.config.json` select the `plugin-full` pack from [ryanhelms/rulebook-global-hub](https://github.com/ryanhelms/rulebook-global-hub). Keep the repository's credential and deployment overrides in `.rules/global/` and `.rules/workflows/`.
+
+From the Architect root, use a sibling [Rulebook checkout](https://github.com/Helms-AI/rulebook), an empty `RULEBOOK_HOME` directory and no `.rules/local.json` override.
+
+```sh
+node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch
+npm run check:rules
+```
+
+Before pushing, compare the source paths and SHA-256 digests in `.rules/hub-lock.json` with the public commit recorded there. Review the generated files listed in `.rules/.manifest.json`. Keep personal rules and organization overlays out of the public checkout, site and marketplace package.
 
 ## Check the shared site template
 

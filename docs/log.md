@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Switched the project and site to the public `rulebook-global-hub` pack `plugin-full`. Added [instructions for checking the source of generated rules](getting-started/maintenance.md).
 - Updated [installation](getting-started/installation.md) and [release checks](getting-started/maintenance.md) for 0.4.2 after the transfer to Helms-AI. The marketplace alias remains `ryanhelms`.
 
 ## 2026-12-12

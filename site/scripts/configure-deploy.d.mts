@@ -24,6 +24,13 @@ export interface OrgDependencyConfig {
   commitMode: 'direct' | 'pr';
 }
 
+export interface RulebookSubscription {
+  readonly hub: string;
+  readonly remote: string;
+  readonly packs: readonly string[];
+  readonly checkInCi: boolean;
+}
+
 export interface ConfigureDeployResult {
   ok: boolean;
   dryRun: boolean;
@@ -37,6 +44,7 @@ export interface ConfigureDeployResult {
     marketplace: string;
     cloudflare: { workerName: string; customDomain: string; compatibilityDate: string };
     orgDeps: OrgDependencyConfig;
+    rulebook: RulebookSubscription;
     requiredSecrets: string[];
   };
   filesUpdated: string[];
