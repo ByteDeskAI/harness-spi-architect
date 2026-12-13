@@ -6,11 +6,13 @@ status: stable
 tags: [harness-spi-architect, reference]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T20:17:00Z"
-stale_after: "2027-06-12T20:17:00Z"
+  at: "2026-12-13T01:50:30Z"
+stale_after: "2027-06-13T01:50:30Z"
 ---
 
 From a checkout use `node scripts/architect.mts <command> --root <directory>`. For MCP, prefix the command with `architect_` and pass the same JSON object. The server selects the workspace. Run `help` for full JSON schemas. The MCP profile is a minimum grant. See [how the profiles work](security.md).
+
+For [reviewed source imports](analysis.md), repeat `--reviewed-source <sha256>:<relative-path>` with `analyze`, `map`, `assess`, `design`, `studio` or `govern`. For MCP, supply those options when starting `mcp`. Requests cannot change this selection. The server passes it only to those six inspection commands. Each scan verifies the approved bytes again.
 
 | Command | Profile | Required fields | Behavior |
 | --- | --- | --- | --- |

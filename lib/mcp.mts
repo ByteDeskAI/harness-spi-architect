@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import pkg from '../package.json' with { type: 'json' };
 import { closeMcpCliWorker, handleRpc, MCP_APP_MIME, type JsonRpcResponse } from '../runtime/lib/mcp.mts';
 import { permitted, tools, type Access } from './tools.mts';
+import { supportsReviewedSources, type ReviewedSource } from './reviewed-source.mts';
 import type { Fields } from './workspace.mts';
 
 const script = fileURLToPath(new URL('../scripts/architect.mts', import.meta.url));
@@ -19,7 +20,11 @@ const resource = {
 const limit = 1024 * 1024;
 const maxReport = 16 * limit;
 
-interface Session { readonly root: string; readonly access: Access }
+interface Session {
+  readonly root: string;
+  readonly access: Access;
+  readonly reviewedSources: readonly ReviewedSource[];
+}
 type Id = number | string;
 interface Request { readonly id: Id; readonly method: string; readonly params: Fields }
 type Reply = JsonRpcResponse<object>;
@@ -55,15 +60,19 @@ function failure(message: string): ToolResult {
 }
 
 // Caller-controlled arguments stay off the command line. The command comes from the static registry.
-function invoke(root: string, name: string, args: Fields): Promise<ToolResult> {
+function invoke({ root, reviewedSources }: Session, name: string, args: Fields): Promise<ToolResult> {
   const action = name.slice('architect_'.length);
+  // Only the host can grant access. The child rechecks the file digest on every scan.
+  const pins = supportsReviewedSources(action)
+    ? reviewedSources.map(source => '--reviewed-source=' + source.sha256 + ':' + source.path)
+    : [];
   // Switching runs up to five sequential provider/port checks, including
   // confirmation before rollback. Leave the child time to restore a binding.
   const suites = action === 'switch' ? 5 : action === 'verify' ? 2 :
     action === 'compare' || action === 'benchmark' ? 3 : 0;
   const timeout = suites ? 20_000 + suites * 62_000 : 60_000;
   return new Promise(resolve => {
-    const child = execFile(process.execPath, [script, action, '--root', root, '--stdin'], {
+    const child = execFile(process.execPath, [script, action, '--root', root, '--stdin', ...pins], {
       cwd: root, windowsHide: true, maxBuffer: maxReport, timeout, killSignal: 'SIGKILL',
       encoding: 'utf8', env: { ...process.env, ARCHITECT_ROOT: root },
     }, (err, stdout) => {
@@ -136,7 +145,7 @@ async function dispatch({ id, method, params }: Request, session: Session): Prom
   if (!local && !name.startsWith('spi_')) return error(id, -32602, 'Unknown tool');
   const required = local?.access ?? upstreamAccess(name);
   if (!allows(required)) return ok(id, failure('Denied. This tool requires ' + required + ' host access.'));
-  if (local) return ok(id, await invoke(root, local.name, args));
+  if (local) return ok(id, await invoke(session, local.name, args));
   return upstream();
 }
 
@@ -189,8 +198,8 @@ async function serve(session: Session): Promise<void> {
   } finally { closeMcpCliWorker(); }
 }
 
-export function startMcp(root: string, access: Access): void {
-  void serve({ root, access }).catch(() => {
+export function startMcp(root: string, access: Access, reviewedSources: readonly ReviewedSource[] = []): void {
+  void serve({ root, access, reviewedSources }).catch(() => {
     process.stderr.write('Architect MCP stream closed unexpectedly.\n');
     process.exitCode = 1;
   });

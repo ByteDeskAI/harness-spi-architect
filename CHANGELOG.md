@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — 2026-12-12
+
+- Check imports from operator-approved source files by exact path and SHA-256. Show reviewed files in Studio and keep governance incomplete on changed or missing approvals.
+
 ## 0.3.3 — 2026-12-12
 
 - Resolve asset and protected imports by path, distinguish Go operations invoked through a selected provider, and validate Claude project instructions separately from the shipped plugin.

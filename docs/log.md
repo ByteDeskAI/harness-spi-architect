@@ -2,6 +2,8 @@
 
 ## 2026-12-12
 
+- Released 0.4.0 with [reviewed source imports](getting-started/analysis.md), [CLI and MCP startup options](getting-started/reference.md) and [approval guidance](getting-started/security.md).
+
 - Released 0.3.3 with [path-only resolution and Go operation evidence](getting-started/analysis.md). Added [strict checkout validation](getting-started/maintenance.md) alongside package validation.
 
 - Released 0.3.2. Updated [site and Studio setup](getting-started/maintenance.md) to use the `@helms-ai` design and documentation packages from GitHub Packages. Deployment setup now uses the Helms AI vault and preserves existing encrypted payloads.

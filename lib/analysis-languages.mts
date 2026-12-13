@@ -154,8 +154,14 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       bare += char;
       line += char;
     }
-    observe?.(line, index + 1);
+    // Reviewed files contribute imports only. No contract, process or other
+    // call-site evidence is collected from their implementation.
+    if (!source.reviewed) observe?.(line, index + 1);
     if (js) {
+      // The line parser cannot prove a literal target continued on a later line.
+      if (source.reviewed && /(?:\bfrom|\bimport|\b(?:import|require)\s*\()\s*$/u.test(line)) {
+        warnings.add('Incomplete JavaScript import in a reviewed source');
+      }
       yield* jsImports(line, index + 1, pendingType, source.language === 'TypeScript');
       if (source.language === 'TypeScript') pendingType = continuesTypeDeclaration(line, pendingType);
     } else {
@@ -164,6 +170,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         yield { specifier, line: index + 1, call: false };
       }
     }
+    if (source.reviewed) continue;
     for (const [pattern, specifier, , , languages] of calls) {
       if ((!languages || languages.includes(source.language)) && pattern.test(bare)) {
         yield { specifier, line: index + 1, call: true };
@@ -217,6 +224,7 @@ function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<st
   }
   if ((source.language === 'JavaScript' || source.language === 'TypeScript') && relative) {
     const file = posix.join(dir, specifier);
+    if (paths.has(file)) return { from, line, to: file, kind: 'local' };
     const targetOnly = targets.file(file);
     if (targetOnly) return { from, line, to: file, kind: 'local', specifier, targetOnly };
     // Missing or blocked assets must not resolve to a similarly named source or index.

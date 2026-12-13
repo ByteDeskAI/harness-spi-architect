@@ -18,6 +18,7 @@ interface Candidate {
   action?: 'reuse' | 'review' | 'propose';
 }
 export interface Snapshot {
+  reviewedSources?: readonly string[];
   contractSites?: readonly ContractSite[];
   processCalls?: readonly Evidence[];
   cycleReviews?: readonly CycleReview[];
@@ -38,6 +39,7 @@ const evidence = (value: unknown): boolean => entries(value, location);
 
 export function isSnapshot(data: unknown): data is Snapshot {
   return fields(data) && strings(data.languages) && strings(data.frameworks) && strings(data.warnings)
+    && (data.reviewedSources === undefined || (strings(data.reviewedSources) && data.reviewedSources.length <= 64))
     && typeof data.truncated === 'boolean' && Array.isArray(data.cycles) && data.cycles.every(strings)
     && (data.contractSites === undefined || entries(data.contractSites, s => location(s)
       && typeof s.contract === 'string' && (s.kind === 'identifier' || s.kind === 'registration' || s.kind === 'provider'

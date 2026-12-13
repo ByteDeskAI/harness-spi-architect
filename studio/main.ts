@@ -110,6 +110,10 @@ function render(report: Snapshot): void {
       if (group?.typeImports.length) item.append(disclosure('Type-only imports', references(group.typeImports, openFile)));
       return item;
     }, 'No cycles detected in resolved imports.'));
+    if (report.reviewedSources?.length) {
+      body.append(disclosure('Reviewed sources · ' + report.reviewedSources.length + ' verified by SHA-256',
+        list(report.reviewedSources, path => button(path, () => openFile(path), 'reference'), '')));
+    }
     for (const category of ['protected', 'asset'] as const) {
       const targets = report.edges.filter(edge => edge.targetOnly === category);
       if (!targets.length) continue;

@@ -34,6 +34,7 @@ export interface CycleReview {
   readonly typeImports: readonly Evidence[];
 }
 export interface Analysis {
+  readonly reviewedSources?: readonly string[];
   readonly declarations: Declarations | null;
   readonly contractSites: readonly ContractSite[];
   readonly processCalls: readonly Evidence[];
@@ -56,6 +57,8 @@ export interface Analysis {
 export interface DependencyRule { readonly from: string; readonly to: string; readonly reason?: string }
 export interface DependencyViolation extends DependencyEdge { readonly reason: string }
 export interface GovernanceReport {
+  readonly reviewedSources?: readonly string[];
+  readonly warnings?: readonly string[];
   readonly ok: boolean;
   readonly violations: readonly DependencyViolation[];
   readonly truncated: boolean;
@@ -165,6 +168,8 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
 
 export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const snapshot = inventory(root, options);
+  const reviewed = options.reviewedSources?.length
+    ? { reviewedSources: snapshot.sources.filter(source => source.reviewed).map(source => source.path).sort() } : {};
   const paths = new Set(snapshot.sources.map(source => source.path));
   const packages = new GoPackages(snapshot.sources);
   const warnings = new Set(snapshot.warnings);
@@ -220,6 +225,7 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const contractSites = sites.list();
   const integrations = [...signals.values()];
   return {
+    ...reviewed,
     languages: [...languages].sort(), frameworks: [...frameworks].sort(), files, edges, cycles, integrations,
     declarations, contractSites, cycleReviews, processCalls, unresolved, targetOnly,
     recommendations: rank({ declarations, integrations, edges: graph, cycleReviews }),
@@ -240,15 +246,16 @@ function matchesTarget(edge: DependencyEdge, pattern: string): boolean {
 export function checkGovernance(analysis: Analysis, rules: readonly DependencyRule[]): GovernanceReport {
   if (!Array.isArray(rules) || rules.length > 128) throw new Error('Expected up to 128 dependency rules');
   const violations: DependencyViolation[] = [];
+  const review = analysis.reviewedSources ? { reviewedSources: analysis.reviewedSources, warnings: analysis.warnings } : {};
   for (const rule of rules) {
     if (!rule || typeof rule.from !== 'string' || typeof rule.to !== 'string'
       || !validGlob(rule.from) || (rule.to !== '.' && !validGlob(rule.to))
       || (rule.reason !== undefined && typeof rule.reason !== 'string')) throw new Error('Invalid dependency rule');
     for (const edge of analysis.edges) {
       if (!pathMatches(edge.from, rule.from) || !matchesTarget(edge, rule.to)) continue;
-      if (violations.length >= 1_000) return { ok: false, violations, truncated: true };
+      if (violations.length >= 1_000) return { ...review, ok: false, violations, truncated: true };
       violations.push({ ...edge, reason: rule.reason ?? 'Forbidden direct dependency' });
     }
   }
-  return { ok: !analysis.truncated && !violations.length, violations, truncated: analysis.truncated };
+  return { ...review, ok: !analysis.truncated && !violations.length, violations, truncated: analysis.truncated };
 }

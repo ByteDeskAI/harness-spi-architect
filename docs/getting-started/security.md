@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, security]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-13T01:50:30Z"
+stale_after: "2027-06-13T01:50:30Z"
 ---
 
 ## Control what the host can request
@@ -38,6 +38,8 @@ An internal kernel restricts dispatch within a cooperating application. Its prov
 An [external kernel](isolation.md) requires isolated transport. It refuses local module wiring. The host chooses the adapter, verifies the executable, authenticates callers and manages runtime permissions. A missing guard, missing redactor, invalid result, timeout or decision other than explicit allow fails the operation. Inspect stage names and error codes through the kernel result. Never treat a health check as evidence that a live isolation policy is functioning.
 
 ## Operate safely
+
+Only a trusted operator should set [reviewed source pins](analysis.md) on the CLI or when starting an MCP server. Review the source and obtain the digest independently of the live workspace. Do not generate approvals automatically from a checkout under inspection. Architect reads the selected bytes to verify them, then parses imports only on an exact SHA-256 match. File paths and imported module names can appear in a report. Never approve a file holding real credentials. These pins grant no write or execution access.
 
 Keep fixtures synthetic. The generated test suite and receipt contain those examples. Never put credentials, live records or sensitive production values into a specification. The scanner omits many common secret filenames but can still return sensitive names. The host may forward reports to its model provider.
 

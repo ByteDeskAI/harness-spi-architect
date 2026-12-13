@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "headline": "Replace a provider behind a tested contract",
   "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
   "marketplace": "ryanhelms/marketplace",
@@ -56,7 +56,7 @@
     {
       "kind": "MCP",
       "name": "architect_govern",
-      "summary": "Check direct imports against forbidden dependency rules. A partial scan cannot pass."
+      "summary": "Check direct imports against forbidden dependency rules, including source files approved by path and SHA-256 at startup. A partial scan cannot pass."
     },
     {
       "kind": "MCP",
@@ -177,6 +177,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-12",
+      "summary": "Check imports from operator-approved source files by exact path and SHA-256. Show reviewed files in Studio and keep governance incomplete on changed or missing approvals."
+    },
     {
       "version": "0.3.3",
       "date": "2026-12-12",

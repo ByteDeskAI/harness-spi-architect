@@ -12,6 +12,9 @@ test('Studio accepts a real analysis and rejects malformed view models', () => {
   const sample = analyze(import.meta.dirname);
   assert.ok(sample.files.length > 0);
   assert.equal(isSnapshot(sample), true);
+  assert.equal(isSnapshot({ ...sample, reviewedSources: ['lib/secrets.mjs'] }), true);
+  assert.equal(isSnapshot({ ...sample, reviewedSources: [42] }), false);
+  assert.equal(isSnapshot({ ...sample, reviewedSources: Array.from({ length: 65 }, () => 'x') }), false);
   assert.equal(isSnapshot({ ...sample, edges: [{ kind: 'local', from: 'a', to: 'b', line: 'wrong' }] }), false);
   assert.equal(isSnapshot({ ...sample, edges: [{ kind: 'local', from: 'a.go', to: 'b', line: 2, specifier: 0 }] }), false);
   assert.equal(isSnapshot({ ...sample, recommendations: [{ id: 'a', title: 'b', score: 1, rationale: '', evidence: [null] }] }), false);

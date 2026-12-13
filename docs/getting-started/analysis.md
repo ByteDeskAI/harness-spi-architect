@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-13T01:17:10Z"
-stale_after: "2027-06-13T01:17:10Z"
+  at: "2026-12-13T01:50:30Z"
+stale_after: "2027-06-13T01:50:30Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -140,7 +140,7 @@ The scanner skips symlinks, multiply linked files, common build and dependency d
 
 The `targetOnly` totals count import sites. Studio lists these matches under dependency review. A protected local edge confirms a destination from filesystem metadata. Architect can check explicit relative JavaScript and TypeScript filenames, a direct child of a vendor directory and same-module Go packages in directories named for secrets or credentials. A Go package requires a regular, singly linked, non-test Go file. A nested module or an ignore file inside such a directory prevents the match.
 
-Architect never reads protected file contents. You can enforce a direct rule against the normalized destination, including the full Go import name. The scanner cannot see dependencies leaving protected code, so it keeps `truncated` true and governance incomplete when a protected path is matched. These destinations do not count as analyzed source files or earn contract recommendations. Verified assets alone do not block a passing gate.
+By default, Architect leaves protected files unopened. You can enforce a direct rule against a normalized destination, including the full Go import name. An import to a protected file with no reviewed source keeps `truncated` true because dependencies leaving that file are unknown. Path-only destinations do not count as analyzed source files or earn contract recommendations. Verified assets alone do not block a passing gate.
 
 The `unresolved` counts group unverified imports by `resolutionReason`. An `excluded` path matches a protected name with no eligible match. An `unsupported` target can be a type declaration or an unsupported package export. A `missing` target has no match in the admitted inventory and may be ignored. Check exclusions, missing files, unsupported package exports and unreadable manifests before relying on the graph.
 
@@ -155,3 +155,17 @@ The `unresolved` counts group unverified imports by `resolutionReason`. An `excl
 | Source references | 10,000 |
 
 If a limit affects the result, inspect the warnings and run again with a narrower root. Adjust path rules to match that root. See the [overview](overview.md) for the rest of the migration workflow.
+
+## Review protected source imports
+
+A file such as `lib/secrets.mjs` may contain application code for handling credentials. Check that the file holds source code safe to analyze. Obtain its SHA-256 digest from a trusted, reviewed revision. Pass that digest and the exact path relative to the workspace root using `--reviewed-source`. Repeat the flag for each approved file, including every eligible Go file in a protected package and its tests. Keep the approved values outside the scanned repository.
+
+For example, set `REVIEWED_SHA256` to the approved lowercase hexadecimal digest of `lib/secrets.mjs` before running the following check. This rule detects a direct dependency from that file on `node:net`.
+
+```sh
+node scripts/architect.mts govern --root . --reviewed-source "$REVIEWED_SHA256:lib/secrets.mjs" --json '{"rules":[{"from":"lib/secrets.mjs","to":"node:net"}]}'
+```
+
+Architect accepts up to 64 distinct pins. Eligible files are Go, JavaScript or TypeScript sources with secret, credential or token names, or direct children of a secrets or credentials directory. Direct JavaScript and TypeScript files in a vendor directory are also eligible. Hidden files, key material, environment files, links, ignored files, nested manifests and ordinary scan limits still restrict access. The scanner checks the exact bytes before parsing imports. It collects no call-site or contract details from reviewed implementations.
+
+Use `reviewedSources` to confirm the accepted paths. In Studio, open **Review** to browse those files. A stale digest, missing file, incomplete Go package or remaining protected destination keeps the scan incomplete. Review changed code before replacing a digest. A clear result covers the supported static imports in this scan. Dynamic names, generated code and runtime behavior still require separate checks.
