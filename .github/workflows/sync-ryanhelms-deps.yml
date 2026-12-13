@@ -38,10 +38,10 @@ jobs:
       - name: Check for newer @helms-ai/* packages
         id: check
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
           node "site/scripts/sync-ryanhelms-deps.mjs" --dirs "$SYNC_DIRS" --scope "@helms-ai" --github-output "$GITHUB_OUTPUT" || {
-            echo "::error::Failed querying @helms-ai/* GitHub Packages. Provision PACKAGES_READ_TOKEN from Helms-AI/plugin-deploy-vault (run: npm run setup:github)."
+            echo "::error::Failed querying @helms-ai/* GitHub Packages. Grant package read access to the repository in GitHub Packages settings."
             exit 1
           }
 
@@ -50,7 +50,7 @@ jobs:
         if: steps.check.outputs.updated == 'true'
         continue-on-error: true
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
           TOUCHED_DIRS: ${{ steps.check.outputs.dirs }}
         run: |
           IFS=',' read -ra DIRS <<< "$TOUCHED_DIRS"
@@ -72,7 +72,7 @@ jobs:
         id: app
         if: steps.check.outputs.updated == 'true' && env.HAS_APP_KEY == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: Iv23li2Mun2CoUeFOX45
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
