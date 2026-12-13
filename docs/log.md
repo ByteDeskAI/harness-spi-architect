@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- Synced the shared Rulebook guidance with the current Helms AI package names and GitHub organization.
+
 - Documented [Plugin Forge checks](getting-started/maintenance.md#check-staged-changes-with-plugin-forge) for staged changes and repository drift.
 - Released Architect 0.5.0 with nested/optional/nullable/array/union [contract extraction and generation](getting-started/generation.md), multi-symbol and aliased [import rewrites](getting-started/migration.md#supported-source-patterns), and a unified [Harness SPI 0.13.0 runtime pin](getting-started/maintenance.md#upgrade-harness-spi).
 - Architect 0.4.3 [pins the catalog separately](getting-started/maintenance.md#upgrade-harness-spi) to use the public Rulebook Engine 0.1.1 fixtures with Harness SPI 0.9.0.
