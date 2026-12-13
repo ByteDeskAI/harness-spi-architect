@@ -49,10 +49,10 @@ describe('Local deployment configuration and validation', () => {
       skipRulebook: true,
     });
     expect(res.ok).toBe(true);
-    expect(res.vault?.repository).toBe('Helms-AI/plugin-deploy-vault');
+    expect(res).not.toHaveProperty('vault');
   });
 
-  it('configures templated files to repo-specific values, writes vault + dependabot config, and passes strict validation', () => {
+  it('configures templated files to repo-specific values, writes native GitHub settings, and passes strict validation', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'site-template-cfg-'));
     try {
       for (const f of ['deploy.config.json', 'wrangler.jsonc', 'plugin.site.json', 'package.json', '.npmrc', 'index.html']) {
@@ -69,20 +69,20 @@ describe('Local deployment configuration and validation', () => {
       expect(res.config.configured).toBe(true);
       expect(res.config.cloudflare.workerName).toBe('my-cool-plugin-site');
       expect(res.config.cloudflare.customDomain).toBe('my-cool-plugin.helms.ai');
-      expect(res.config.vault.repository).toBe('Helms-AI/plugin-deploy-vault');
+      expect(res.config).not.toHaveProperty('vault');
       expect(res.config.orgDeps.scope).toBe('@helms-ai');
-      expect(res.config.requiredDependabotSecrets).toContain('PACKAGES_READ_TOKEN');
+      expect(res.config.requiredSecrets).toEqual(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']);
 
       const dependabotRefs = parseDependabotSecretRefs(path.join(tmp, '.github', 'dependabot.yml'));
-      expect(dependabotRefs).toEqual(['PACKAGES_READ_TOKEN']);
+      expect(dependabotRefs).toEqual([]);
 
       const validated = validateDeployConfig({ siteDir: tmp, allowTemplate: false, skipRulebook: true });
       expect(validated.ok).toBe(true);
       expect(validated.needsUserAction).toBe(false);
 
-      const plan = setupGithubDeploy({ siteDir: tmp, dryRun: true, env: {} });
+      const plan = setupGithubDeploy({ siteDir: tmp, dryRun: true });
       expect(plan.ok).toBe(true);
-      expect(plan.mode).toBe('dispatch');
+      expect(plan.mode).toBe('github');
       expect(plan.repoSlug).toBe('ryanhelms/my-cool-plugin');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -150,7 +150,7 @@ describe('Local deployment configuration and validation', () => {
     const wf = renderLocalSyncDepsWorkflow();
     expect(wf).toContain('COMMIT_MODE: "direct"');
     expect(wf).toContain("HAS_APP_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}");
-    expect(wf).toContain('uses: actions/create-github-app-token@v3');
+    expect(wf).toContain('uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3');
     expect(wf).toContain('client-id: Iv23li2Mun2CoUeFOX45');
     expect(wf).toContain('continue-on-error: true');
     expect(wf).toContain("steps.verify.outcome == 'success'");
@@ -163,15 +163,15 @@ describe('Local deployment configuration and validation', () => {
     }
   });
 
-  it('limits GitHub Packages authentication to mapped npm updates', () => {
+  it('uses native GitHub Packages authentication for mapped npm updates', () => {
     const nested = renderDependabotConfig({ sitePath: 'site', hasRootPackageJson: true });
     const [, root, site] = nested.split('  - package-ecosystem: npm\n');
     expect(root).toContain('directory: /\n    schedule:');
     expect(root).not.toContain('registries:');
-    expect(site).toContain('directory: /site\n    registries:\n      - github-packages');
-    expect(renderDependabotConfig()).toContain('directory: /\n    registries:\n      - github-packages');
+    expect(site).toContain('directory: /site\n    schedule:');
+    expect(renderDependabotConfig()).toContain('directory: /\n    schedule:');
     const mapped = renderDependabotConfig({ sitePath: 'site', githubPackageDirs: ['/', '/site'] });
-    expect(mapped.match(/      - github-packages/g)).toHaveLength(2);
+    expect(mapped).not.toContain('registries:');
   });
 
   it('renders dependabot.yml with weekly schedule, PR limit 3, grouped dev toolchain, and ignored major bumps', () => {
