@@ -1,5 +1,9 @@
 # Documentation Log
 
+## 2026-12-14
+
+- Updated the [overview](getting-started/overview.md) and MCP adapter so local `architect_*` tools execute in-process through the shared command API instead of spawning the CLI subprocess.
+
 ## 2026-12-13
 
 - Synced the shared Rulebook guidance with the current Helms AI package names and GitHub organization.

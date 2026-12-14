@@ -4,8 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { execute } from '../lib/commands.mts';
+import { processLine, type McpSession } from '../lib/mcp.mts';
 import { tools, type Access } from '../lib/tools.mts';
-import { object, type Fields } from '../lib/workspace.mts';
+import { Workspace, object, type Fields } from '../lib/workspace.mts';
 
 const adapter = new URL('../lib/mcp.mts', import.meta.url);
 const workspace = mkdtempSync(join(tmpdir(), 'architect-mcp-'));
@@ -144,4 +147,76 @@ test('only a permitted write request creates an offline snapshot, and repeats re
   assert.ok(object(written?.result) && object(written.result.structuredContent) && written.result.structuredContent.ok === true);
   assert.ok(object(blocked?.result) && blocked.result.isError === true);
   assert.match(readFileSync(report, 'utf8'), /<script id="snapshot" type="application\/json">\{[^<]*app\.ts/);
+});
+
+test('lib/mcp.mts executes all local architect_* tools in-process with zero child_process imports or calls', () => {
+  const source = readFileSync(fileURLToPath(adapter), 'utf8');
+  assert.doesNotMatch(source, /node:child_process/);
+  assert.doesNotMatch(source, /\b(execFile|execFileSync|spawn|spawnSync|exec|execSync|fork)\s*\(/);
+  assert.match(source, /from '\.\/commands\.mts'/);
+  assert.equal(tools.length, 20);
+  assert.ok(tools.every(entry => entry.name.startsWith('architect_')));
+});
+
+test('CLI and in-process MCP return exact parity results for core commands and errors', async () => {
+  const cli = fileURLToPath(new URL('../scripts/architect.mts', import.meta.url));
+  const session: McpSession = { root: workspace, access: 'inspect', reviewedSources: [] };
+  const ws = new Workspace(workspace);
+  const cases: readonly { readonly action: string; readonly args: Fields; readonly cliStatus: number }[] = [
+    { action: 'analyze', args: {}, cliStatus: 0 },
+    { action: 'map', args: {}, cliStatus: 0 },
+    { action: 'assess', args: {}, cliStatus: 0 },
+    { action: 'design', args: {}, cliStatus: 0 },
+    { action: 'catalog', args: {}, cliStatus: 0 },
+    { action: 'studio', args: {}, cliStatus: 0 },
+    { action: 'govern', args: { rules: [{ from: '**', to: 'forbidden-mod' }] }, cliStatus: 0 },
+    { action: 'analyze', args: { unexpectedField: 'value' }, cliStatus: 1 },
+  ];
+
+  for (const [index, entry] of cases.entries()) {
+    const cliRun = spawnSync(process.execPath, [cli, entry.action, '--root', workspace, '--json', JSON.stringify(entry.args)], {
+      cwd: workspace,
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: { ...process.env, HOME: home, USERPROFILE: home, ARCHITECT_ROOT: workspace },
+    });
+    assert.equal(cliRun.status, entry.cliStatus, cliRun.stderr || cliRun.stdout);
+    const cliPayload: unknown = JSON.parse(cliRun.stdout.trim());
+
+    const mcpReply = await processLine(tool(index + 1, 'architect_' + entry.action, entry.args), session);
+    assert.ok(mcpReply && object(mcpReply.result) && object(mcpReply.result.structuredContent));
+    assert.equal(mcpReply.result.isError, entry.cliStatus !== 0, entry.action);
+    assert.deepEqual(mcpReply.result.structuredContent, cliPayload, entry.action);
+
+    if (entry.cliStatus === 0) {
+      const apiPayload: unknown = JSON.parse(JSON.stringify(execute(entry.action, entry.args, ws)));
+      assert.deepEqual(mcpReply.result.structuredContent, apiPayload, entry.action);
+    }
+  }
+});
+
+test('in-process processLine handles protocol methods, Architect studio resource, and validation errors', async () => {
+  const session: McpSession = { root: workspace, access: 'inspect', reviewedSources: [] };
+  const ping = await processLine(request(1, 'ping'), session);
+  assert.deepEqual(ping, { jsonrpc: '2.0', id: 1, result: {} });
+
+  const studio = await processLine(request(2, 'resources/read', { uri: 'ui://harness-spi-architect/studio.html' }), session);
+  assert.ok(studio && object(studio.result) && Array.isArray(studio.result.contents) && studio.result.contents.length === 1);
+
+  const badUri = await processLine(request(3, 'resources/read', { uri: 123 }), session);
+  assert.ok(badUri && object(badUri.error) && badUri.error.code === -32602);
+
+  const unknownTool = await processLine(tool(4, 'unknown_tool'), session);
+  assert.ok(unknownTool && object(unknownTool.error) && unknownTool.error.code === -32602);
+
+  const invalidParams = await processLine(JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'ping', params: [] }), session);
+  assert.ok(invalidParams && object(invalidParams.error) && invalidParams.error.code === -32602);
+
+  const invalidId = await processLine(JSON.stringify({ jsonrpc: '2.0', id: 1.5, method: 'ping' }), session);
+  assert.ok(invalidId && object(invalidId.error) && invalidId.error.code === -32600);
+
+  const oversized = await processLine(null, session);
+  assert.ok(oversized && object(oversized.error) && oversized.error.code === -32600);
+
+  assert.equal(await processLine('   ', session), null);
 });

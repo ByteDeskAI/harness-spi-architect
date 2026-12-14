@@ -1,15 +1,14 @@
-// MCP is an adapter. Architect commands and the pinned SPI server both execute their CLI.
-import { execFile } from 'node:child_process';
+// MCP is an adapter. Local Architect tools execute lib/commands.mts directly in-process;
+// pinned upstream SPI tools delegate to the vendored runtime/ server.
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import pkg from '../package.json' with { type: 'json' };
 import { closeMcpCliWorker, handleRpc, MCP_APP_MIME, type JsonRpcResponse } from '../runtime/lib/mcp.mts';
+import { execute } from './commands.mts';
 import { permitted, tools, type Access } from './tools.mts';
 import { supportsReviewedSources, type ReviewedSource } from './reviewed-source.mts';
-import type { Fields } from './workspace.mts';
+import { Workspace, type Fields } from './workspace.mts';
 
-const script = fileURLToPath(new URL('../scripts/architect.mts', import.meta.url));
 const resource = {
   uri: 'ui://harness-spi-architect/studio.html',
   name: 'Harness SPI Architect Studio',
@@ -18,16 +17,15 @@ const resource = {
   _meta: { ui: { prefersBorder: false } },
 };
 const limit = 1024 * 1024;
-const maxReport = 16 * limit;
 
-interface Session {
+export interface McpSession {
   readonly root: string;
   readonly access: Access;
   readonly reviewedSources: readonly ReviewedSource[];
 }
 type Id = number | string;
 interface Request { readonly id: Id; readonly method: string; readonly params: Fields }
-type Reply = JsonRpcResponse<object>;
+export type Reply = JsonRpcResponse<object>;
 interface ToolResult {
   readonly isError: boolean;
   readonly content: readonly { type: 'text'; text: string }[];
@@ -48,53 +46,33 @@ function data(value: unknown): value is Fields {
 function listing(item: unknown): item is Listing {
   return data(item) && typeof item.name === 'string' && typeof item.description === 'string' && data(item.inputSchema);
 }
-function output(payload: Fields, failed = false): ToolResult {
+function output(payload: Fields): ToolResult {
   return {
     structuredContent: payload,
     content: [{ type: 'text', text: JSON.stringify(payload) }],
-    isError: failed || payload.ok === false,
+    isError: payload.ok === false,
   };
 }
 function failure(message: string): ToolResult {
   return output({ ok: false, error: message });
 }
 
-// Caller-controlled arguments stay off the command line. The command comes from the static registry.
-function invoke({ root, reviewedSources }: Session, name: string, args: Fields): Promise<ToolResult> {
+// Caller-controlled arguments stay in memory. The command comes from the static registry.
+function invoke({ root, reviewedSources }: McpSession, name: string, args: Fields): ToolResult {
   const action = name.slice('architect_'.length);
-  // Only the host can grant access. The child rechecks the file digest on every scan.
-  const pins = supportsReviewedSources(action)
-    ? reviewedSources.map(source => '--reviewed-source=' + source.sha256 + ':' + source.path)
-    : [];
-  // Switching runs up to five sequential provider/port checks, including
-  // confirmation before rollback. Leave the child time to restore a binding.
-  const suites = action === 'switch' ? 5 : action === 'verify' ? 2 :
-    action === 'compare' || action === 'benchmark' ? 3 : 0;
-  const timeout = suites ? 20_000 + suites * 62_000 : 60_000;
-  return new Promise(resolve => {
-    const child = execFile(process.execPath, [script, action, '--root', root, '--stdin', ...pins], {
-      cwd: root, windowsHide: true, maxBuffer: maxReport, timeout, killSignal: 'SIGKILL',
-      encoding: 'utf8', env: { ...process.env, ARCHITECT_ROOT: root },
-    }, (err, stdout) => {
-      if (err?.killed || err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-        resolve(failure('Architect command stopped or exceeded its budget. Inspect changes before retrying.'));
-        return;
-      }
-      try {
-        const parsed: unknown = JSON.parse(stdout);
-        if (data(parsed)) {
-          resolve(output(parsed, Boolean(err)));
-          return;
-        }
-      } catch { /* Never send untrusted diagnostics or a truncated document to the model. */ }
-      resolve(failure('Architect CLI returned no complete object. Inspect the workspace before retrying.'));
-    });
-    child.stdin?.on('error', () => { /* Early exit is handled by the completion callback above. */ });
-    child.stdin?.end(JSON.stringify(args));
-  });
+  // Only the host can grant access. execute() rechecks the file digest on every scan.
+  const pins = supportsReviewedSources(action) ? reviewedSources : [];
+  try {
+    const report = execute(action, args, new Workspace(root), pins);
+    const parsed: unknown = JSON.parse(JSON.stringify(report));
+    if (data(parsed)) return output(parsed);
+    return failure('Architect command returned no complete object. Inspect the workspace before retrying.');
+  } catch (err: unknown) {
+    return failure(err instanceof Error ? err.message : 'Unexpected failure');
+  }
 }
 
-async function dispatch({ id, method, params }: Request, session: Session): Promise<Reply> {
+async function dispatch({ id, method, params }: Request, session: McpSession): Promise<Reply> {
   const { root, access } = session;
   const upstream = async (): Promise<JsonRpcResponse> => {
     const result = await handleRpc({ jsonrpc: '2.0', id, method, params }, { defaultCwd: root });
@@ -145,11 +123,11 @@ async function dispatch({ id, method, params }: Request, session: Session): Prom
   if (!local && !name.startsWith('spi_')) return error(id, -32602, 'Unknown tool');
   const required = local?.access ?? upstreamAccess(name);
   if (!allows(required)) return ok(id, failure('Denied. This tool requires ' + required + ' host access.'));
-  if (local) return ok(id, await invoke(session, local.name, args));
+  if (local) return ok(id, invoke(session, local.name, args));
   return upstream();
 }
 
-async function processLine(line: string | null, session: Session): Promise<Reply | null> {
+export async function processLine(line: string | null, session: McpSession): Promise<Reply | null> {
   if (line === null) return error(null, -32600, 'Request exceeds 1 MiB');
   if (!line.trim()) return null;
   let message: unknown;
@@ -187,7 +165,7 @@ async function* frames(input: AsyncIterable<Buffer>): AsyncGenerator<string | nu
   if (size) yield size > limit ? null : Buffer.concat(pending).toString('utf8');
 }
 
-async function serve(session: Session): Promise<void> {
+async function serve(session: McpSession): Promise<void> {
   try {
     for await (const line of frames(process.stdin)) {
       const result = await processLine(line, session);

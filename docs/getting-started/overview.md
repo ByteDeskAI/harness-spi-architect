@@ -13,10 +13,10 @@ stale_after: "2027-06-12T19:04:00Z"
 When several services import the same concrete implementation, changing it can require editing every caller. Architect helps you find those edges, put a typed contract between the caller and provider, and evaluate a replacement.
 
 ```text
-Host → MCP → local CLI → inspect files → evidence and diagrams
-                       → review plan  → write kernel and port
-                       → verify       → compare → switch or restore
-                       → Harness SPI  → SDKs, registry and provider tools
+Host → MCP / CLI → local API → inspect files → evidence and diagrams
+                             → review plan  → write kernel and port
+                             → verify       → compare → switch or restore
+                             → Harness SPI  → SDKs, registry and provider tools
 
 Caller → typed port → kernel → approved provider
                       ↓
