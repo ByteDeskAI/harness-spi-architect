@@ -18,7 +18,8 @@
         "PLUGIN_ROOT",
         "CODEX_HOME",
         "ARCHITECT_ROOT",
-        "ARCHITECT_ACCESS"
+        "ARCHITECT_ACCESS",
+        "HARNESS_SPI_ARCHITECT_READ_ONLY"
       ]
     }
   }

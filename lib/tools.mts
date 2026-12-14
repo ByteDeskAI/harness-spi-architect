@@ -9,6 +9,9 @@ export interface Tool {
 export function permitted(access: Access, required: Access): boolean {
   return required === 'inspect' || access === 'full' || access === required;
 }
+export function isWriteAccess(access: Access): boolean {
+  return access === 'write' || access === 'full';
+}
 interface Shape {
   readonly type: 'object';
   readonly required: readonly string[];

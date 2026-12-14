@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import pkg from '../package.json' with { type: 'json' };
 import { closeMcpCliWorker, handleRpc, MCP_APP_MIME, type JsonRpcResponse } from '../runtime/lib/mcp.mts';
 import { execute } from './commands.mts';
-import { permitted, tools, type Access } from './tools.mts';
+import { isWriteAccess, permitted, tools, type Access } from './tools.mts';
 import { supportsReviewedSources, type ReviewedSource } from './reviewed-source.mts';
 import { Workspace, type Fields } from './workspace.mts';
 
@@ -22,6 +22,11 @@ export interface McpSession {
   readonly root: string;
   readonly access: Access;
   readonly reviewedSources: readonly ReviewedSource[];
+  readonly readOnly?: boolean;
+}
+export function isReadOnlyMode(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const value = env.HARNESS_SPI_ARCHITECT_READ_ONLY?.trim().toLowerCase();
+  return value === 'true' || value === '1';
 }
 type Id = number | string;
 interface Request { readonly id: Id; readonly method: string; readonly params: Fields }
@@ -98,6 +103,7 @@ async function dispatch({ id, method, params }: Request, session: McpSession): P
     return access === 'full' ? upstream() : error(id, -32002, 'SPI resources require full host access');
   }
 
+  const readOnly = session.readOnly ?? isReadOnlyMode();
   const allows = (required: Access): boolean => permitted(access, required);
   const upstreamAccess = (name: string): Access => name === 'spi_semver_check' ? 'inspect' : 'full';
   const describe = (description: string, required: Access): string => allows(required)
@@ -109,7 +115,8 @@ async function dispatch({ id, method, params }: Request, session: McpSession): P
     const builtins = directory.map((tool: Listing) => ({
       ...tool, description: describe(tool.description, upstreamAccess(tool.name)),
     }));
-    const local = tools.map(({ access: required, ...tool }) => ({
+    const visibleLocal = readOnly ? tools.filter(tool => !isWriteAccess(tool.access)) : tools;
+    const local = visibleLocal.map(({ access: required, ...tool }) => ({
       ...tool,
       description: describe(tool.description, required),
     }));
@@ -121,6 +128,12 @@ async function dispatch({ id, method, params }: Request, session: McpSession): P
   if (typeof name !== 'string' || !data(args)) return error(id, -32602, 'Expected a tool name and object arguments');
   const local = tools.find(tool => tool.name === name);
   if (!local && !name.startsWith('spi_')) return error(id, -32602, 'Unknown tool');
+  if (local && readOnly && isWriteAccess(local.access)) {
+    return ok(
+      id,
+      failure('Denied. Write tool ' + local.name + ' is disabled in read-only mode (HARNESS_SPI_ARCHITECT_READ_ONLY=true).'),
+    );
+  }
   const required = local?.access ?? upstreamAccess(name);
   if (!allows(required)) return ok(id, failure('Denied. This tool requires ' + required + ' host access.'));
   if (local) return ok(id, invoke(session, local.name, args));
@@ -176,8 +189,13 @@ async function serve(session: McpSession): Promise<void> {
   } finally { closeMcpCliWorker(); }
 }
 
-export function startMcp(root: string, access: Access, reviewedSources: readonly ReviewedSource[] = []): void {
-  void serve({ root, access, reviewedSources }).catch(() => {
+export function startMcp(
+  root: string,
+  access: Access,
+  reviewedSources: readonly ReviewedSource[] = [],
+  readOnly: boolean = isReadOnlyMode(),
+): void {
+  void serve({ root, access, reviewedSources, readOnly }).catch(() => {
     process.stderr.write('Architect MCP stream closed unexpectedly.\n');
     process.exitCode = 1;
   });
