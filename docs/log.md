@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- Added canonical `operations.spec.json` (`OperationSpec v1`) for all 20 local `architect_*` tools, added the `HARNESS_SPI_ARCHITECT_READ_ONLY=true` MCP read-only guard in [security](getting-started/security.md) and [reference](getting-started/reference.md), and added a 5-layer MCP conformance and launcher test suite.
 - Updated the [overview](getting-started/overview.md) and MCP adapter so local `architect_*` tools execute in-process through the shared command API instead of spawning the CLI subprocess.
 
 ## 2026-12-13
