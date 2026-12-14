@@ -32,7 +32,7 @@ function Site(): ReactElement {
 
   return (
     <>
-      <ProductIdentity slug="harness-spi-architect" description="In the terminal, trace the existing dependency, put a typed port in the middle and compare a second implementation." />
+      <ProductIdentity tag={__PLUGIN_META__.tag} />
       <link rel="license" href={geist} title="Geist" />
       <link rel="license" href={geistMono} title="Geist Mono" />
       <link rel="license" href={spaceGrotesk} title="Space Grotesk" />
