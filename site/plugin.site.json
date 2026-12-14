@@ -1,11 +1,11 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "headline": "Try a replacement before you switch",
   "summary": "Find where your code calls a provider. Generate a typed interface, check what data crosses the boundary and compare the replacement with the original.",
   "marketplace": "Helms-AI/marketplace",
-  "marketplaceAlias": "ryanhelms",
+  "marketplaceAlias": "helms-ai",
   "repository": "https://github.com/Helms-AI/harness-spi-architect",
   "license": "MIT",
   "customDomain": "harness-spi-architect.helms.ai",
@@ -14,14 +14,14 @@
       "id": "claude",
       "label": "Claude Code",
       "harnessPrompt": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
-      "command": "claude plugin marketplace add Helms-AI/marketplace && claude plugin install harness-spi-architect@ryanhelms",
+      "command": "claude plugin marketplace add Helms-AI/marketplace && claude plugin install harness-spi-architect@helms-ai",
       "note": "Restart Claude Code after install."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
       "harnessPrompt": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
-      "command": "codex plugin marketplace add https://github.com/Helms-AI/marketplace && codex plugin add harness-spi-architect@ryanhelms",
+      "command": "codex plugin marketplace add https://github.com/Helms-AI/marketplace && codex plugin add harness-spi-architect@helms-ai",
       "note": "If the marketplace is already registered, just install the plugin. Restart the session."
     },
     {
@@ -182,6 +182,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-14",
+      "summary": "Install commands use the helms-ai marketplace name. The Codex launcher finds the plugin under either catalog name."
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-13",

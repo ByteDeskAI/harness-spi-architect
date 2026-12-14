@@ -12,13 +12,13 @@ stale_after: "2027-06-13T05:18:00Z"
 
 Use Node.js 22.18 or newer on the host. The installed plugin includes the framework runtime and Studio. The developer checkout also contains examples, source for the website and tests.
 
-Helms-AI hosts the [marketplace](https://github.com/Helms-AI/marketplace). Its registered name remains `ryanhelms`, so existing installations can keep using `harness-spi-architect@ryanhelms`.
+Helms-AI hosts the [marketplace](https://github.com/Helms-AI/marketplace). Its registered name remains `ryanhelms`, so existing installations can keep using `harness-spi-architect@helms-ai`.
 
 ## Claude Code
 
 ```sh
 claude plugin marketplace add Helms-AI/marketplace
-claude plugin install harness-spi-architect@ryanhelms
+claude plugin install harness-spi-architect@helms-ai
 ```
 
 Restart the host and ask it to call `architect_catalog`.
@@ -27,7 +27,7 @@ Restart the host and ask it to call `architect_catalog`.
 
 ```sh
 codex plugin marketplace add https://github.com/Helms-AI/marketplace
-codex plugin add harness-spi-architect@ryanhelms
+codex plugin add harness-spi-architect@helms-ai
 ```
 
 If the marketplace is already registered, skip the first command. You can also install Architect from the plugin browser. Restart the session. If your host uses a different plugin cache layout, set `HARNESS_SPI_ARCHITECT_ROOT` to the absolute installed directory.

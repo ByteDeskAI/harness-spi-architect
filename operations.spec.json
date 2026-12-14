@@ -3,7 +3,7 @@
   "service": {
     "name": "harness-spi-architect",
     "toolPrefix": "architect",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts."
   },
   "operations": [

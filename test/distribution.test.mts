@@ -46,7 +46,7 @@ test('native manifests and stdio launchers use one release identity', () => {
   assert.equal(codex.mcpServers, './.mcp.json');
 });
 
-test('deployment and host manifests use the transferred repository and preserve the marketplace alias', () => {
+test('deployment and host manifests use the transferred repository and use the helms-ai marketplace alias', () => {
   const repository = `https://github.com/Helms-AI/${pkg.name}`;
   for (const manifest of [claude, codex, antigravity, deploy, site]) {
     assert.equal(manifest.repository, repository);
@@ -54,7 +54,7 @@ test('deployment and host manifests use the transferred repository and preserve 
   assert.equal(codex.author.url, repository);
   for (const config of [deploy, site]) {
     assert.equal(config.marketplace, 'Helms-AI/marketplace');
-    assert.equal(config.marketplaceAlias, 'ryanhelms');
+    assert.equal(config.marketplaceAlias, 'helms-ai');
   }
   for (const id of ['claude', 'codex']) {
     const installer = site.harnesses.find(host => host.id === id);
@@ -155,7 +155,7 @@ async function smoke(args: string[], cwd: string, home: string): Promise<void> {
 test('staged plugin works from a different workspace without npm install', { timeout: 65_000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'architect-bundle-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const install = join(temp, 'home', '.codex', 'plugins', 'cache', 'ryanhelms', pkg.name, pkg.version);
+  const install = join(temp, 'home', '.codex', 'plugins', 'cache', 'helms-ai', pkg.name, pkg.version);
   const cwd = join(temp, 'caller workspace');
   mkdirSync(cwd);
   writeFileSync(join(cwd, 'entry.ts'), 'export const version = 1;\n');

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-14)
+
+- Install commands use the `helms-ai` marketplace name. The marketplace catalog was renamed from `ryanhelms`.
+
 ## 0.5.0 — 2026-12-13
 
 - Support nested objects, optional fields, nullable fields (`T | null`), typed arrays, and string-literal unions in `extract`, `blueprint`, generated `models.mts` validators, and isolated `verify` fingerprinting.

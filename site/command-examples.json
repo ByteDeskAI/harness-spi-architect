@@ -42,8 +42,8 @@
       }
     ]
   },
-  "claude plugin marketplace add Helms-AI/marketplace\nclaude plugin install harness-spi-architect@ryanhelms": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
-  "codex plugin marketplace add https://github.com/Helms-AI/marketplace\ncodex plugin add harness-spi-architect@ryanhelms": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
+  "claude plugin marketplace add Helms-AI/marketplace\nclaude plugin install harness-spi-architect@helms-ai": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
+  "codex plugin marketplace add https://github.com/Helms-AI/marketplace\ncodex plugin add harness-spi-architect@helms-ai": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
   "npm ci\nnpm --prefix site ci\nnode scripts/pin-runtime.mts --check\nnpm run verify\nnpm run validate": {
     "harnessPrompt": "Install the locked root and site dependencies, check the pinned runtime, run the full verification suite and validate the plugin root in strict mode.",
     "steps": [
