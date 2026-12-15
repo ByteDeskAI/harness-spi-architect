@@ -125,3 +125,109 @@ test('planning cannot target exports that exist only inside comments or strings'
     assert.throws(() => plan(ws, example), /expected one exported async function/);
   }
 });
+
+test('supports nested, optional, nullable, and array fixtures through plan, apply, verify, switch, and rollback', (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'architect-rich-'));
+  t.after(() => fs.rmSync(temp, { force: true, recursive: true }));
+  const ws = new Workspace(temp);
+  fs.writeFileSync(
+    path.join(temp, 'legacy.mts'),
+    `export interface Line { sku: string; qty: number; }
+export interface Cart { items: Line[]; coupon?: string; note: string | null; }
+export interface Summary { total: number; meta: { discounted: boolean }; tags: string[]; }
+export async function price(cart: Cart): Promise<Summary> {
+  const base = cart.items.reduce((acc, item) => acc + item.qty * 100, 0);
+  const discounted = Boolean(cart.coupon);
+  return { total: discounted ? base - 50 : base, meta: { discounted }, tags: cart.items.map((i) => i.sku) };
+}
+`,
+  );
+  fs.writeFileSync(
+    path.join(temp, 'replacement.mts'),
+    `export interface Line { sku: string; qty: number; }
+export interface Cart { items: Line[]; coupon?: string; note: string | null; }
+export interface Summary { total: number; meta: { discounted: boolean }; tags: string[]; }
+export async function price(cart: Cart): Promise<Summary> {
+  let total = 0;
+  const tags: string[] = [];
+  for (const item of cart.items) { total += item.qty * 100; tags.push(item.sku); }
+  const discounted = cart.coupon !== undefined;
+  if (discounted) total -= 50;
+  return { total, meta: { discounted }, tags };
+}
+`,
+  );
+  fs.writeFileSync(
+    path.join(temp, 'app.mts'),
+    `import { price } from './legacy.mts';
+export async function run(): Promise<number> {
+  return (await price({ items: [{ sku: 'pro', qty: 2 }], coupon: 'SAVE', note: null })).total;
+}
+`,
+  );
+  const spec = {
+    name: 'cart-pricing',
+    symbol: 'price',
+    source: 'legacy.mts',
+    candidate: 'replacement.mts',
+    consumers: ['app.mts'],
+    fixtures: [
+      {
+        input: { items: [{ sku: 'pro', qty: 2 }], coupon: 'SAVE', note: 'vip' },
+        output: { total: 150, meta: { discounted: true }, tags: ['pro'] },
+      },
+      {
+        input: { items: [{ sku: 'std', qty: 1 }], note: null },
+        output: { total: 100, meta: { discounted: false }, tags: ['std'] },
+      },
+    ],
+  };
+  const preview = plan(ws, spec);
+  apply(ws, { spec, planId: preview.planId });
+  assert.equal(check(ws, 'cart-pricing', 'verify').ok, true);
+  assert.equal(switchProvider(ws, 'cart-pricing', 'candidate').ok, true);
+  const out = Number(
+    execFileSync(process.execPath, ['--input-type=module', '-e', "import { run } from './app.mts'; console.log(await run());"], {
+      cwd: temp,
+      encoding: 'utf8',
+    }),
+  );
+  assert.equal(out, 150);
+  assert.equal(rollback(ws, 'cart-pricing').ok, true);
+});
+
+test('rewrites multi-symbol and aliased named imports with leading block comments and restores byte-for-byte on rollback', (t) => {
+  const ws = exampleWorkspace(t);
+  fs.appendFileSync(ws.path('legacy.mts'), '\nexport function formatCents(c: number): string { return "$" + c; }\n');
+  const consumerBefore = [
+    '/*',
+    ' * Leading block comment',
+    ' */',
+    "import { formatCents, quote as calcQuote } from './legacy.mts';",
+    'export async function checkout(units: number): Promise<string> {',
+    '  const result = await calcQuote({ units });',
+    '  return formatCents(result.cents);',
+    '}',
+    '',
+  ].join('\n');
+  fs.writeFileSync(ws.path('checkout.mts'), consumerBefore);
+
+  const preview = plan(ws, example);
+  apply(ws, { spec: example, planId: preview.planId });
+  const after = ws.read('checkout.mts');
+  assert.match(after, /import \{ formatCents \} from '\.\/legacy\.mts';/);
+  assert.match(after, /import \{ quote as calcQuote \} from '\.\/\.harness-spi\/pricing\/port\.mts';/);
+
+  const runCheckout = (): string =>
+    execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', "import { checkout } from './checkout.mts'; console.log(await checkout(6));"],
+      { cwd: ws.root, encoding: 'utf8' },
+    ).trim();
+  assert.equal(runCheckout(), '$750');
+  assert.equal(switchProvider(ws, 'pricing', 'candidate').ok, true);
+  assert.equal(runCheckout(), '$750');
+  assert.equal(rollback(ws, 'pricing').ok, true);
+  assert.equal(ws.read('checkout.mts'), consumerBefore);
+  assert.equal(runCheckout(), '$750');
+});

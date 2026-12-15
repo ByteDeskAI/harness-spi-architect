@@ -1,9 +1,12 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CONTRACTS } from '../runtime/catalog/src/contracts.mts';
+import { TCK_SUITES } from '../runtime/catalog/src/tck.mts';
+import { emitBuiltInContractsRegistryFile } from '../runtime/lib/spi-codegen/registry-emitter.mts';
 
 const root = resolve(import.meta.dirname, '..');
 const script = 'scripts/pin-runtime.mts';
@@ -13,12 +16,90 @@ test('the complete bundled Harness SPI file set matches the SHA-256 lock offline
   assert.match(output, /Verified harness-spi .+ \([0-9a-f]{40}\), \d+ files/);
 });
 
+test('the pinned Rulebook Engine catalog agrees on the public hub, revision and generated types', () => {
+  const id = 'rulebook-engine@0.1';
+  const hub = 'rulebook-global-hub';
+  const remote = 'https://github.com/ryanhelms/rulebook-global-hub.git';
+  const suite = TCK_SUITES[id];
+  assert.equal(CONTRACTS.find(contract => contract.id === id)?.version, '0.1.1');
+  assert.equal(suite?.version, '0.1.1');
+  assert.equal(readFileSync(join(root, 'runtime/lib/generated-contracts.mts'), 'utf8'),
+    emitBuiltInContractsRegistryFile(CONTRACTS));
+  const fixtures = new Map(suite?.fixtures?.map(fixture => [fixture.op, fixture]));
+  assert.partialDeepStrictEqual(fixtures.get('status')?.result, { hubSource: remote });
+  assert.partialDeepStrictEqual(fixtures.get('subscribe'), { params: { source: remote }, result: { source: remote } });
+  assert.partialDeepStrictEqual(fixtures.get('effective-rules')?.result, { rules: [{ source: hub }] });
+  assert.partialDeepStrictEqual(fixtures.get('explain')?.result, { source: hub });
+});
+
 test('the update command requires both an explicit source checkout and an immutable commit', () => {
-  for (const flags of [[], ['--source', '.'], ['--source', '.', '--commit', 'main'], ['--commit', 'a'.repeat(40)]]) {
+  for (const flags of [
+    [], ['--source', '.'], ['--source', '.', '--commit', 'main'], ['--commit', 'a'.repeat(40)],
+    ['--source', '.', '--commit', 'a'.repeat(40), '--catalog-commit', 'main'],
+    ['--source', '.', '--catalog-commit', 'a'.repeat(40)], ['--check', '--catalog-commit', 'a'.repeat(40)],
+  ]) {
     const result = spawnSync(process.execPath, [script, ...flags], { cwd: root, encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /40 lowercase hex digits/);
   }
+});
+
+test('an immutable catalog pin replaces only the three catalog files and rejects incomplete updates', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'architect-catalog-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, 'upstream');
+  const lock = join(dir, 'runtime.lock.json');
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+  for (const item of [script, 'runtime', 'runtime.lock.json']) {
+    cpSync(join(root, item), join(dir, item), { recursive: true });
+  }
+  cpSync(join(root, 'runtime'), source, { recursive: true });
+  const git = (...args: string[]): string => execFileSync('git', [
+    '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args,
+  ], { cwd: source, encoding: 'utf8', env }).trim();
+  const snapshot = (): string => {
+    git('add', '-A');
+    return git('commit-tree', git('write-tree'), '-m', 'Offline pin fixture');
+  };
+  const pin = (...args: string[]): SpawnSyncReturns<string> =>
+    spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: 'utf8', env });
+  git('init', '-q', '--object-format=sha1');
+  const base = snapshot();
+  const baseFlags = ['--source', source, '--commit', base];
+  const catalog = ['catalog/src/contracts.mts', 'catalog/src/tck.mts', 'lib/generated-contracts.mts'];
+  const untouched = 'lib/container.mts';
+  writeFileSync(join(source, untouched), 'This change must stay upstream.');
+  for (const file of catalog) writeFileSync(join(source, file), '// New catalog: ' + file);
+  const revision = snapshot();
+  const flags = [...baseFlags, '--catalog-commit', revision];
+  rmSync(join(source, 'lib/generated-contracts.mts'));
+  const incomplete = snapshot();
+
+  const original = readFileSync(lock, 'utf8');
+  assert.match(pin(...baseFlags, '--catalog-commit', incomplete).stderr, /Incomplete upstream catalog/);
+  assert.match(pin(...baseFlags, '--catalog-commit', git('write-tree')).stderr, /Expected a Git commit/);
+  assert.match(pin(...flags, '--lock-only').stderr, /Bundled files differ from upstream/);
+  assert.equal(readFileSync(lock, 'utf8'), original);
+  assert.equal(pin('--check').status, 0);
+
+  const updated = pin(...flags);
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.ok(updated.stdout.includes('catalog ' + revision));
+  assert.deepEqual(readFileSync(join(dir, 'runtime', untouched)), readFileSync(join(root, 'runtime', untouched)));
+  for (const file of catalog) assert.equal(readFileSync(join(dir, 'runtime', file), 'utf8'), '// New catalog: ' + file);
+  const split = readFileSync(lock, 'utf8');
+  assert.ok(split.includes('"commit": "' + base + '"'));
+  assert.ok(split.includes('"commit": "' + revision + '"'));
+  assert.equal(pin('--check').status, 0);
+  writeFileSync(lock, split.replace(revision, 'main'));
+  assert.match(pin('--check').stderr, /Invalid catalog pin/);
+  writeFileSync(lock, split.replace('catalog/src/contracts.mts', 'lib/container.mts'));
+  assert.match(pin('--check').stderr, /Runtime differs/);
+  writeFileSync(lock, split);
+  const restored = pin(...baseFlags);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(readFileSync(lock, 'utf8').includes('"catalog"'), false);
+  assert.equal(pin('--check').status, 0);
 });
 
 test('runtime verification rejects extra files, links, changes and missing files in an isolated copy', t => {

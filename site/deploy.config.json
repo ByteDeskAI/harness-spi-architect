@@ -1,9 +1,9 @@
 {
   "configured": true,
   "pluginName": "harness-spi-architect",
-  "repository": "https://github.com/ryanhelms/harness-spi-architect",
-  "marketplace": "ryanhelms/marketplace",
-  "marketplaceAlias": "ryanhelms",
+  "repository": "https://github.com/Helms-AI/harness-spi-architect",
+  "marketplace": "Helms-AI/marketplace",
+  "marketplaceAlias": "helms-ai",
   "sitePath": "site",
   "pluginPath": ".",
   "cloudflare": {
@@ -26,8 +26,9 @@
     "strictLooseDocs": true
   },
   "rulebook": {
-    "hub": "plugin-site-rulebook-hub",
-    "remote": "https://github.com/ryanhelms/plugin-site-rulebook-hub.git",
+    "hub": "rulebook-global-hub",
+    "remote": "https://github.com/ryanhelms/rulebook-global-hub.git",
+    "packs": ["plugin-full"],
     "checkInCi": true
   },
   "orgDeps": {

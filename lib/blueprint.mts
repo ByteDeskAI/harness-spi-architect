@@ -1,14 +1,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fields, format, word, type Fields } from './workspace.mts';
+import { fields, format, word } from './workspace.mts';
 import { lintContract } from '../runtime/lib/contracts-lifecycle.mts';
-import type { ContractSpecification, TckSuite, ContractJsonSchema } from '../runtime/lib/types.mts';
+import type { ContractSpecification, TckAssertion, TckSuite, ContractJsonSchema } from '../runtime/lib/types.mts';
 import type { KernelPolicy } from './kernel.mts';
 
 export type Binding = 'baseline' | 'candidate';
+export type FixtureScalar = string | number | boolean | null;
+export type FixtureValue =
+  | FixtureScalar
+  | readonly FixtureValue[]
+  | { readonly [key: string]: FixtureValue };
+export type FixtureObject = { readonly [key: string]: FixtureValue };
+
+export interface FixturePropertyShape {
+  readonly type: FixtureType;
+  readonly optional: boolean;
+}
+export type FixtureType =
+  | { readonly kind: 'primitive'; readonly primitive: 'string' | 'number' | 'boolean' | 'null' }
+  | { readonly kind: 'nullable'; readonly inner: FixtureType }
+  | { readonly kind: 'empty-array' }
+  | { readonly kind: 'array'; readonly item: FixtureType }
+  | { readonly kind: 'object'; readonly properties: Readonly<Record<string, FixturePropertyShape>> };
+
+export type FixtureObjectType = Extract<FixtureType, { readonly kind: 'object' }>;
+
 interface Fixture {
-  readonly input: Fields;
-  readonly output: Fields;
+  readonly input: FixtureObject;
+  readonly output: FixtureObject;
 }
 export interface Spec {
   readonly name: string;
@@ -22,6 +42,12 @@ export interface Spec {
   readonly timeoutMs: number;
 }
 const idPattern = /^[a-z][a-z0-9-]{1,62}$/;
+const fieldNamePattern = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+const sensitiveKeyPattern = /secret|password|credential|token|api_?key|authorization/i;
+const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_FIXTURE_DEPTH = 6;
+const MAX_FIXTURE_NODES = 256;
+
 export function slug(value: unknown): string {
   return word(value, idPattern, 'capability name');
 }
@@ -34,26 +60,130 @@ function sourcePath(value: unknown): string {
     throw new Error('Unsupported source path');
   return file;
 }
-function sample(value: unknown): Fields {
-  const item = fields(value);
-  if (!Object.keys(item).length) throw new Error('Provide at least one field per sample');
-  for (const [key, v] of Object.entries(item)) {
-    if (
-      !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) ||
-      /secret|password|credential|token|api_?key|authorization/i.test(key) ||
-      !(typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)))
-    )
-      throw new Error('Only non-sensitive flat scalar fixtures are supported');
+
+interface NodeBudget {
+  remaining: number;
+}
+
+function sampleValue(value: unknown, depth: number, budget: NodeBudget): FixtureValue {
+  if (--budget.remaining < 0) throw new Error('Fixture exceeds node budget');
+  if (depth > MAX_FIXTURE_DEPTH) throw new Error('Fixture exceeds maximum nesting depth');
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (Array.isArray(value)) {
+    if (value.length > 64) throw new Error('Fixture array exceeds 64 items');
+    return value.map((item) => sampleValue(item, depth + 1, budget));
   }
-  return item;
+  if (value && typeof value === 'object') {
+    return sampleObject(value, depth, budget);
+  }
+  throw new Error('Only non-sensitive bounded JSON fixtures are supported');
 }
-function shape(record: Fields): string {
-  return JSON.stringify(
-    Object.keys(record)
-      .sort()
-      .map((key) => [key, typeof record[key]]),
-  );
+
+function sampleObject(value: unknown, depth: number, budget: NodeBudget): FixtureObject {
+  const item = fields(value);
+  const keys = Object.keys(item);
+  if (!keys.length) throw new Error('Provide at least one field per object sample');
+  if (keys.length > 128) throw new Error('Object fixture exceeds 128 fields');
+  const out: Record<string, FixtureValue> = {};
+  for (const [key, v] of Object.entries(item)) {
+    if (forbiddenKeys.has(key) || !fieldNamePattern.test(key) || sensitiveKeyPattern.test(key)) {
+      throw new Error('Only non-sensitive bounded JSON fixtures are supported');
+    }
+    out[key] = sampleValue(v, depth + 1, budget);
+  }
+  return out;
 }
+
+function sample(value: unknown): FixtureObject {
+  return sampleObject(value, 0, { remaining: MAX_FIXTURE_NODES });
+}
+
+function inferValueType(value: FixtureValue): FixtureType {
+  if (value === null) return { kind: 'primitive', primitive: 'null' };
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return { kind: 'primitive', primitive: typeof value as 'string' | 'number' | 'boolean' };
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return { kind: 'empty-array' };
+    let itemType = inferValueType(value[0]!);
+    for (let i = 1; i < value.length; i++) {
+      itemType = unifyTypes(itemType, inferValueType(value[i]!));
+    }
+    return { kind: 'array', item: itemType };
+  }
+  const obj = value as FixtureObject;
+  const properties: Record<string, FixturePropertyShape> = {};
+  for (const key of Object.keys(obj).sort()) {
+    properties[key] = { type: inferValueType(obj[key]!), optional: false };
+  }
+  return { kind: 'object', properties };
+}
+
+function isNullType(t: FixtureType): boolean {
+  return t.kind === 'primitive' && t.primitive === 'null';
+}
+
+function makeNullable(inner: FixtureType): FixtureType {
+  if (isNullType(inner) || inner.kind === 'nullable') return inner;
+  return { kind: 'nullable', inner };
+}
+
+function unifyTypes(a: FixtureType, b: FixtureType): FixtureType {
+  if (a.kind === 'primitive' && b.kind === 'primitive') {
+    if (a.primitive === b.primitive) return a;
+    if (a.primitive === 'null') return makeNullable(b);
+    if (b.primitive === 'null') return makeNullable(a);
+    throw new Error('Fixture shapes differ');
+  }
+  if (isNullType(a)) return makeNullable(b);
+  if (isNullType(b)) return makeNullable(a);
+  if (a.kind === 'nullable') return makeNullable(unifyTypes(a.inner, b.kind === 'nullable' ? b.inner : b));
+  if (b.kind === 'nullable') return makeNullable(unifyTypes(a, b.inner));
+  if (a.kind === 'empty-array' && b.kind === 'empty-array') return a;
+  if (a.kind === 'empty-array' && b.kind === 'array') return b;
+  if (a.kind === 'array' && b.kind === 'empty-array') return a;
+  if (a.kind === 'array' && b.kind === 'array') return { kind: 'array', item: unifyTypes(a.item, b.item) };
+  if (a.kind === 'object' && b.kind === 'object') {
+    const keys = [...new Set([...Object.keys(a.properties), ...Object.keys(b.properties)])].sort();
+    const shared = keys.some((k) => k in a.properties && k in b.properties);
+    if (!shared) throw new Error('Fixture shapes differ');
+    const properties: Record<string, FixturePropertyShape> = {};
+    for (const key of keys) {
+      const left = a.properties[key];
+      const right = b.properties[key];
+      if (left && right) {
+        properties[key] = { type: unifyTypes(left.type, right.type), optional: left.optional || right.optional };
+      } else if (left) {
+        properties[key] = { type: left.type, optional: true };
+      } else if (right) {
+        properties[key] = { type: right.type, optional: true };
+      }
+    }
+    return { kind: 'object', properties };
+  }
+  throw new Error('Fixture shapes differ');
+}
+
+function assertConcreteType(t: FixtureType): void {
+  if (t.kind === 'empty-array') throw new Error('Provide at least one element in an array fixture');
+  if (t.kind === 'nullable') assertConcreteType(t.inner);
+  else if (t.kind === 'array') assertConcreteType(t.item);
+  else if (t.kind === 'object') {
+    for (const prop of Object.values(t.properties)) assertConcreteType(prop.type);
+  }
+}
+
+export function inferFixtureShape(objects: readonly FixtureObject[]): FixtureObjectType {
+  let merged = inferValueType(objects[0]!);
+  for (let i = 1; i < objects.length; i++) {
+    merged = unifyTypes(merged, inferValueType(objects[i]!));
+  }
+  assertConcreteType(merged);
+  if (merged.kind !== 'object') throw new Error('Expected object fixtures');
+  return merged;
+}
+
 export function validateSpec(raw: unknown): Spec {
   const o = fields(raw, [
     'name',
@@ -101,39 +231,88 @@ export function validateSpec(raw: unknown): Spec {
     const pair = fields(entry, ['input', 'output']);
     return { input: sample(pair.input), output: sample(pair.output) };
   });
-  for (const f of fixtures)
-    if (shape(f.input) !== shape(fixtures[0]!.input) || shape(f.output) !== shape(fixtures[0]!.output))
-      throw new Error('Fixture shapes differ');
+  inferFixtureShape(fixtures.map((f) => f.input));
+  inferFixtureShape(fixtures.map((f) => f.output));
   return { name, symbol, caller, source, candidate, consumers, fixtures, boundary, timeoutMs };
 }
 export function relative(from: string, to: string): string {
   const target = path.posix.relative(path.posix.dirname(from), to);
   return target.startsWith('./') || target.startsWith('../') ? target : './' + target;
 }
-function schema(record: Fields): ContractJsonSchema {
-  const properties: { [key: string]: ContractJsonSchema } = {};
-  for (const [key, v] of Object.entries(record))
-    properties[key] = {
-      type: typeof v === 'number' ? 'number' : typeof v === 'string' ? 'string' : 'boolean',
-    };
-  return { type: 'object', properties, required: Object.keys(record), additionalProperties: false };
+function schemaFromType(t: FixtureType): ContractJsonSchema {
+  if (t.kind === 'primitive') return { type: t.primitive };
+  if (t.kind === 'nullable') {
+    const inner = schemaFromType(t.inner);
+    if (typeof inner.type === 'string') return { ...inner, type: [inner.type, 'null'] };
+    return { anyOf: [inner, { type: 'null' }] };
+  }
+  if (t.kind === 'array') return { type: 'array', items: schemaFromType(t.item) };
+  if (t.kind === 'object') {
+    const properties: { [key: string]: ContractJsonSchema } = {};
+    const required: string[] = [];
+    for (const [key, prop] of Object.entries(t.properties)) {
+      properties[key] = schemaFromType(prop.type);
+      if (!prop.optional) required.push(key);
+    }
+    return { type: 'object', properties, required, additionalProperties: false };
+  }
+  return { type: 'array' };
 }
-function validator(record: Fields, type: string): string {
-  const keys = Object.keys(record);
-  const decl = keys.map((k) => '  readonly ' + k + ': ' + typeof record[k] + ';').join('\n');
-  const tests = keys.map(
-    (k) =>
-      'Object.hasOwn(value,"' +
-      k +
-      '") && "' +
-      k +
-      '" in value && typeof value.' +
-      k +
-      ' === "' +
-      typeof record[k] +
-      '"' +
-      (typeof record[k] === 'number' ? ' && Number.isFinite(value.' + k + ')' : ''),
-  );
+
+function tsTypeFromFixture(t: FixtureType, indent = ''): string {
+  if (t.kind === 'primitive') return t.primitive;
+  if (t.kind === 'nullable') return tsTypeFromFixture(t.inner, indent) + ' | null';
+  if (t.kind === 'array') {
+    const inner = tsTypeFromFixture(t.item, indent);
+    const wrapped = t.item.kind === 'nullable' ? '(' + inner + ')' : inner;
+    return 'readonly ' + wrapped + '[]';
+  }
+  if (t.kind === 'object') {
+    const innerIndent = indent + '  ';
+    const lines = Object.entries(t.properties).map(
+      ([k, p]) => innerIndent + 'readonly ' + k + (p.optional ? '?: ' : ': ') + tsTypeFromFixture(p.type, innerIndent) + ';',
+    );
+    return '{\n' + lines.join('\n') + '\n' + indent + '}';
+  }
+  return 'readonly never[]';
+}
+
+function guardExpr(expr: string, t: FixtureType): string {
+  if (t.kind === 'primitive') {
+    if (t.primitive === 'null') return '(' + expr + ' === null)';
+    if (t.primitive === 'number') return '(typeof ' + expr + ' === "number" && Number.isFinite(' + expr + '))';
+    return '(typeof ' + expr + ' === "' + t.primitive + '")';
+  }
+  if (t.kind === 'nullable') {
+    return '(' + expr + ' === null || ' + guardExpr(expr, t.inner) + ')';
+  }
+  if (t.kind === 'array') {
+    return '(Array.isArray(' + expr + ') && ' + expr + '.every((item: unknown) => ' + guardExpr('item', t.item) + '))';
+  }
+  if (t.kind === 'object') {
+    const allowed = Object.keys(t.properties);
+    const allowedList = JSON.stringify(allowed);
+    const propChecks = Object.entries(t.properties).map(([k, p]) => {
+      const has = 'Object.hasOwn(o, ' + JSON.stringify(k) + ')';
+      const val = '(o as Record<string, unknown>)[' + JSON.stringify(k) + ']';
+      return p.optional
+        ? '(!' + has + ' || ' + val + ' === undefined || ' + guardExpr(val, p.type) + ')'
+        : '(' + has + ' && ' + guardExpr(val, p.type) + ')';
+    });
+    return (
+      '((o: unknown): boolean => !!o && typeof o === "object" && !Array.isArray(o) && ' +
+      'Object.keys(o).every((k) => ' + allowedList + '.includes(k)) && ' +
+      propChecks.join(' && ') +
+      ')(' + expr + ')'
+    );
+  }
+  return 'false';
+}
+
+function validator(shape: FixtureObjectType, type: string): string {
+  const decl = Object.entries(shape.properties)
+    .map(([k, p]) => '  readonly ' + k + (p.optional ? '?: ' : ': ') + tsTypeFromFixture(p.type, '  ') + ';')
+    .join('\n');
   return (
     'export interface ' +
     type +
@@ -143,10 +322,8 @@ function validator(record: Fields, type: string): string {
     type +
     '(value: unknown): value is ' +
     type +
-    ' {\n  return !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === ' +
-    keys.length +
-    ' &&\n    ' +
-    tests.join(' &&\n    ') +
+    ' {\n  return ' +
+    guardExpr('value', shape) +
     ';\n}\n'
   );
 }
@@ -167,8 +344,15 @@ export interface Definitions {
   readonly contract: ContractSpecification;
   readonly tck: TckSuite;
 }
+function tckAssertionForField(key: string, v: FixtureValue): TckAssertion {
+  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+    return { path: key, enum: [v] };
+  }
+  return { path: key, equals: v };
+}
 export function definitions(spec: Spec): Definitions {
-  const first = spec.fixtures[0]!;
+  const inputShape = inferFixtureShape(spec.fixtures.map((f) => f.input));
+  const outputShape = inferFixtureShape(spec.fixtures.map((f) => f.output));
   const op = spec.symbol;
   const { contract: id } = policy(spec, 'baseline');
   const contract: ContractSpecification = {
@@ -187,8 +371,8 @@ export function definitions(spec: Spec): Definitions {
       [op]: {
         required: true,
         summary: 'Invoke ' + op + ' with validated data.',
-        inputSchema: schema(first.input),
-        outputSchema: schema(first.output),
+        inputSchema: schemaFromType(inputShape),
+        outputSchema: schemaFromType(outputShape),
       },
     },
     events: [],
@@ -214,7 +398,7 @@ export function definitions(spec: Spec): Definitions {
         op,
         params: pair.input,
         expectOk: true,
-        assertions: Object.entries(pair.output).map(([key, v]) => ({ path: key, enum: [v] })),
+        assertions: Object.entries(pair.output).map(([key, v]) => tckAssertionForField(key, v)),
       })),
       {
         id: 'unsupported',
@@ -236,7 +420,8 @@ export interface Artifact {
 export function generate(spec: Spec, binding: Binding): Artifact[] {
   const dir = '.harness-spi/' + spec.name + '/';
   const { contract, tck } = definitions(spec);
-  const sample = spec.fixtures[0]!;
+  const inputShape = inferFixtureShape(spec.fixtures.map((f) => f.input));
+  const outputShape = inferFixtureShape(spec.fixtures.map((f) => f.output));
   const out: Artifact[] = [];
   function add(name: string, content: string): void {
     out.push({ file: dir + name, content });
@@ -247,7 +432,7 @@ export function generate(spec: Spec, binding: Binding): Artifact[] {
   add('contract.json', format(contract));
   add('tck.json', format(tck));
   add('policy.json', format(policy(spec, binding)));
-  add('models.mts', validator(sample.input, 'Input') + '\n' + validator(sample.output, 'Output'));
+  add('models.mts', validator(inputShape, 'Input') + '\n' + validator(outputShape, 'Output'));
   add(
     'factory.mts',
     `import { createKernel, type Kernel, type KernelPorts, type KernelPolicy } from './kernel.mts';

@@ -1,5 +1,22 @@
 # Documentation Log
 
+## 2026-12-14
+
+- Version 0.5.1 uses the `helms-ai` marketplace name in install commands. The Codex launcher finds the plugin under either catalog name.
+
+- Added canonical `operations.spec.json` (`OperationSpec v1`) for all 20 local `architect_*` tools, added the `HARNESS_SPI_ARCHITECT_READ_ONLY=true` MCP read-only guard in [security](getting-started/security.md) and [reference](getting-started/reference.md), and added a 5-layer MCP conformance and launcher test suite.
+- Updated the [overview](getting-started/overview.md) and MCP adapter so local `architect_*` tools execute in-process through the shared command API instead of spawning the CLI subprocess.
+
+## 2026-12-13
+
+- Synced the shared Rulebook guidance with the current Helms AI package names and GitHub organization.
+
+- Documented [Plugin Forge checks](getting-started/maintenance.md#check-staged-changes-with-plugin-forge) for staged changes and repository drift.
+- Released Architect 0.5.0 with nested/optional/nullable/array/union [contract extraction and generation](getting-started/generation.md), multi-symbol and aliased [import rewrites](getting-started/migration.md#supported-source-patterns), and a unified [Harness SPI 0.13.0 runtime pin](getting-started/maintenance.md#upgrade-harness-spi).
+- Architect 0.4.3 [pins the catalog separately](getting-started/maintenance.md#upgrade-harness-spi) to use the public Rulebook Engine 0.1.1 fixtures with Harness SPI 0.9.0.
+- Switched the project and site to the public `rulebook-global-hub` pack `plugin-full`. Added [instructions for checking the source of generated rules](getting-started/maintenance.md).
+- Updated [installation](getting-started/installation.md) and [release checks](getting-started/maintenance.md) for 0.4.2 after the transfer to Helms-AI. The marketplace alias remains `ryanhelms`.
+
 ## 2026-12-12
 
 - Released 0.4.1 to resolve [reviewed TypeScript sources](getting-started/analysis.md) imported with JavaScript extensions.

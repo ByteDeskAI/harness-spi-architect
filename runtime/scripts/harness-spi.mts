@@ -139,8 +139,8 @@ Usage:
   harness-spi federate sync <domain.tld> [--registry <url>] [--json]
   harness-spi federate unregister <domain.tld> [--registry <url>] [--json]
   harness-spi feed [--registry <url>] [--json]
-  harness-spi lock generate [--contracts a,b] [--workspace <dir>] [--json]
-  harness-spi lock verify [--workspace <dir>] [--json]
+  harness-spi lock generate [--contracts a,b] [--include-providers] [--workspace <dir>] [--file <name>] [--json]
+  harness-spi lock verify [--workspace <dir>] [--file <name>] [--json]
   harness-spi construct plan --contract <id|uri> [--version <semver>] [--role provider|consumer|extension-contributor|pipeline-guard] [--plugin-name ...] [--provider-id ...] [--lang esm|ts|python|go|bash] [--transport static|state|exec|ipc|hybrid] [--features a,b] [--json]
   harness-spi codegen <contract-id|uri> [--lang ts|py|go|bridge] [--out <dir>] [--version <semver>] [--range <range>] [--package-name <name>] [--provider-id <id>] [--plugin-name <name>] [--transport exec|static|state|ipc|hybrid] [--no-spi] [--json]
   harness-spi codegen add-target <lang> [--out <dir>] [--json]
@@ -151,11 +151,11 @@ Usage:
   harness-spi providers register --file <descriptor.json> [--json]
   harness-spi providers unregister <contract-id> <provider-id> [--json]
   harness-spi providers sync-plugin [dir] [--prune] [--dry-run] [--json]
-  harness-spi explain [contract-id] [--range <semver-range>] [--include-prerelease] [--cardinality singleton|collection|pipeline] [--workspace <dir>] [--json]
+  harness-spi explain [contract-id] [--range <semver-range>] [--include-prerelease] [--cardinality singleton|collection|pipeline] [--lockfile-mode off|warn|strict] [--lockfile <file>] [--workspace <dir>] [--json]
   harness-spi bind <contract-id> [provider-id|builtin|disabled|auto] [--range <semver-range>] [--order a,b] [--disabled a,b] [--mode ...] [--fail-mode ...] [--scope user|workspace] [--workspace <dir>] [--json]
-  harness-spi invoke <contract-id|uri> <op> [--provider <id|auto|inline-mock>] [--params '<json>'] [--mock-json '<json>'] [--cardinality singleton|collection|pipeline] [--range <semver>] [--policy ...] [--fail-mode ...] [--no-validate-output] [--workspace <dir>] [--json]
+  harness-spi invoke <contract-id|uri> <op> [--provider <id|auto|inline-mock>] [--params '<json>'] [--mock-json '<json>'] [--cardinality singleton|collection|pipeline] [--range <semver>] [--policy ...] [--fail-mode ...] [--lockfile-mode off|warn|strict] [--lockfile <file>] [--no-validate-output] [--workspace <dir>] [--json]
   harness-spi compare <contract-id|uri> <op> [--providers a,b,...] [--params '<json>'] [--mock-json '<json>'] [--range <semver>] [--no-validate-output] [--workspace <dir>] [--json]
-  harness-spi verify <contract-id|uri> [provider-id] [--contract-version <semver>] [--descriptor <file>] [--workspace <dir>] [--json]
+  harness-spi verify <contract-id|uri> [provider-id] [--contract-version <semver>] [--descriptor <file>] [--strict-negative] [--no-composition] [--workspace <dir>] [--json]
   harness-spi events test <contract-id> [--type <event-type>] [--subject <path>] [--data '<json>'] [--json]
   harness-spi config get [--json]
   harness-spi config catalog-add --id <id> --source <url-or-file> [--priority N] [--domains a,b] [--scopes @org/*] [--auth-token-env ENV] [--json]
@@ -693,6 +693,7 @@ export async function executeCliArgv(
         contracts: flagCsv(flags, 'contracts') ?? undefined,
         workspace: flagStr(flags, 'workspace'),
         lockfileName: flagStr(flags, 'file'),
+        includeProviders: Boolean(flags['include-providers']),
       },
       runOpts,
     );
@@ -804,6 +805,8 @@ export async function executeCliArgv(
         contractRange: flagStr(flags, 'range', 'contract-range') || null,
         includePrerelease: Boolean(flags['include-prerelease']),
         cardinality: flagStr(flags, 'cardinality') || 'singleton',
+        lockfileMode: flagStr(flags, 'lockfile-mode') || null,
+        lockfilePath: flagStr(flags, 'lockfile') || null,
         workspace: flagStr(flags, 'workspace'),
       },
       runOpts,
@@ -840,6 +843,8 @@ export async function executeCliArgv(
         policy: flagStr(flags, 'policy') || null,
         failMode: flagStr(flags, 'fail-mode') || null,
         validateOutput: !flags['no-validate-output'],
+        lockfileMode: flagStr(flags, 'lockfile-mode') || null,
+        lockfilePath: flagStr(flags, 'lockfile') || null,
         workspace: flagStr(flags, 'workspace'),
       },
       runOpts,
@@ -857,6 +862,8 @@ export async function executeCliArgv(
         mockResult: mockRaw ? parseJsonFlag(mockRaw, 'mock-json') : undefined,
         contractRange: flagStr(flags, 'range', 'contract-range') || null,
         validateOutput: !flags['no-validate-output'],
+        lockfileMode: flagStr(flags, 'lockfile-mode') || null,
+        lockfilePath: flagStr(flags, 'lockfile') || null,
         workspace: flagStr(flags, 'workspace'),
       },
       runOpts,
@@ -869,6 +876,8 @@ export async function executeCliArgv(
         provider: arg1 || flagStr(flags, 'provider') || null,
         contractVersion: flagStr(flags, 'contract-version', 'version') || null,
         descriptorPath: flagStr(flags, 'descriptor') || null,
+        strictNegative: Boolean(flags['strict-negative']),
+        runComposition: !flags['no-composition'],
         workspace: flagStr(flags, 'workspace'),
       },
       runOpts,

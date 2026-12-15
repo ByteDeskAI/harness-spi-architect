@@ -1,7 +1,7 @@
 // Generic Typed Consumer Port Base Classes (`abstract class SpiContractPort<TContract>`).
 // Subclass SingletonPort<T>, CollectionPort<T>, or PipelinePort<T> to create strongly typed,
 // constructor-injectable domain ports with zero concrete provider coupling.
-import type { SpiContractInvoker } from './container.mts';
+import { SingletonBinding, type SingletonCallOptions, type SpiContractInvoker } from './container.mts';
 import type {
   Cardinality,
   CollectionInvocationResult,
@@ -69,6 +69,7 @@ export interface SingletonPortOptions<TContract extends SpiContractDef> extends 
 
 export class SingletonPort<TContract extends SpiContractDef> extends SpiContractPort<TContract> {
   override readonly cardinality = 'singleton' as const;
+  #binding?: SingletonBinding;
   private fallbackFn?: FallbackFn<TContract>;
 
   constructor(
@@ -85,15 +86,23 @@ export class SingletonPort<TContract extends SpiContractDef> extends SpiContract
     return this;
   }
 
+  /** Pin the next selected provider for this port's lifetime, including calls from subclasses. */
+  pinProvider(): this {
+    this.#binding ??= new SingletonBinding();
+    return this;
+  }
+
   invoke<TOp extends Extract<keyof TContract['operations'], string>>(
     op: TOp,
     params: TContract['operations'][TOp]['params'],
+    options: SingletonCallOptions = {},
   ): Promise<SingletonInvocationResult<TContract['operations'][TOp]['result']>> {
     return this.container.invokeSingleton<TContract['operations'][TOp]['result']>(
       this.contract,
       op,
       params as Record<string, unknown>,
       {
+        binding: this.#binding ?? options.binding,
         contractRange: this.contractRange,
         requiredFeatures: this.requiredFeatures,
         includePrerelease: this.includePrerelease,

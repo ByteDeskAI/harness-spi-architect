@@ -142,6 +142,7 @@ import type {
   FailMode,
   HealthCheckResult,
   LockVerifyResult,
+  LockfileEnforcementMode,
   PermissionCheckResult,
   PipelineInvocationResult,
   ProviderDescriptor,
@@ -376,6 +377,10 @@ export interface ExplainArgs extends WorkspaceScopedArgs {
   readonly requiredFeatures?: readonly string[];
   readonly includePrerelease?: boolean;
   readonly include_prerelease?: boolean;
+  readonly lockfileMode?: LockfileEnforcementMode | string | null;
+  readonly lockfile_mode?: LockfileEnforcementMode | string | null;
+  readonly lockfilePath?: string | null;
+  readonly lockfile_path?: string | null;
 }
 
 export interface BindArgs extends WorkspaceScopedArgs {
@@ -399,6 +404,10 @@ export interface VerifyArgs extends WorkspaceScopedArgs {
   readonly contract_version?: string | null;
   readonly descriptorPath?: string | null;
   readonly descriptor_path?: string | null;
+  readonly strictNegative?: boolean;
+  readonly strict_negative?: boolean;
+  readonly runComposition?: boolean;
+  readonly run_composition?: boolean;
 }
 
 export interface InvokeArgs extends WorkspaceScopedArgs {
@@ -415,6 +424,10 @@ export interface InvokeArgs extends WorkspaceScopedArgs {
   readonly failMode?: FailMode | string | null;
   readonly validateOutput?: boolean;
   readonly validate_output?: boolean;
+  readonly lockfileMode?: LockfileEnforcementMode | string | null;
+  readonly lockfile_mode?: LockfileEnforcementMode | string | null;
+  readonly lockfilePath?: string | null;
+  readonly lockfile_path?: string | null;
   readonly prefetchedContractSpec?: ContractSpecification | null;
   readonly prefetchedContractUri?: string | null;
 }
@@ -624,6 +637,8 @@ export interface ProvidersAttestArgs extends WorkspaceScopedArgs {
 export interface LockGenerateArgs extends WorkspaceScopedArgs {
   readonly contracts?: readonly string[];
   readonly lockfileName?: string;
+  readonly includeProviders?: boolean;
+  readonly include_providers?: boolean;
 }
 
 export interface LockVerifyArgs extends WorkspaceScopedArgs {
@@ -1646,7 +1661,11 @@ export async function runCliAction(
 
     case 'explain': {
       const args = rawArgs as ExplainArgs;
-      const container = createSpiContainer({ env, workspaceRoot });
+      const rawLockMode = args.lockfileMode ?? args.lockfile_mode;
+      const lockfileMode =
+        rawLockMode === 'strict' || rawLockMode === 'warn' || rawLockMode === 'off' ? rawLockMode : undefined;
+      const lockfilePath = args.lockfilePath ?? args.lockfile_path ?? undefined;
+      const container = createSpiContainer({ env, workspaceRoot, lockfileMode, lockfilePath });
       if (args.contract) {
         const ref = parseContractRef(args.contract);
         const channel = ref ? ref.contract : args.contract;
@@ -1684,11 +1703,19 @@ export async function runCliAction(
     case 'verify': {
       const args = rawArgs as VerifyArgs;
       if (!args.contract) throw new Error('Missing contract id or URI');
+      const runComposition =
+        args.runComposition !== undefined
+          ? args.runComposition
+          : args.run_composition !== undefined
+            ? args.run_composition
+            : true;
       return runTckVerification({
         contractId: args.contract,
         contractVersion: args.contractVersion || args.contract_version || null,
         providerId: args.provider || null,
         descriptorPath: args.descriptorPath || args.descriptor_path || null,
+        strictNegative: Boolean(args.strictNegative || args.strict_negative),
+        runComposition,
         env,
         workspaceRoot,
       });
@@ -1795,7 +1822,11 @@ export async function runCliAction(
         errorObj = out.error ?? null;
         rawResult = out as unknown as Record<string, unknown>;
       } else {
-        const container = createSpiContainer({ env, workspaceRoot, caller: 'harness-spi-playground@0.7.1' });
+        const rawLockMode = args.lockfileMode ?? args.lockfile_mode;
+        const lockfileMode =
+          rawLockMode === 'strict' || rawLockMode === 'warn' || rawLockMode === 'off' ? rawLockMode : undefined;
+        const lockfilePath = args.lockfilePath ?? args.lockfile_path ?? undefined;
+        const container = createSpiContainer({ env, workspaceRoot, lockfileMode, lockfilePath });
         if (cardinality === 'collection') {
           const out = await container.invokeCollection(channel, op, params, { contractRange });
           execOk = out.ok;
@@ -2485,6 +2516,7 @@ export async function runCliAction(
         contracts: args.contracts,
         env,
         lockfileName: args.lockfileName,
+        includeProviders: Boolean(args.includeProviders || args.include_providers),
       });
     }
 
