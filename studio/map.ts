@@ -2,7 +2,8 @@ import { button, disclosure, el, list, section } from './components.ts';
 import { dependencyGraph, type Edge, type Neighbourhood, type Snapshot } from './model.ts';
 
 function qualifier(edge: Edge): string {
-  return edge.dynamic ? 'dynamic · ' : edge.typeOnly ? 'type only · ' : '';
+  const target = edge.targetOnly ? edge.targetOnly + ' path only · ' : '';
+  return target + (edge.dynamic ? 'dynamic · ' : edge.typeOnly ? 'type only · ' : '');
 }
 
 export function dependencyMap(report: Snapshot, selected?: string): HTMLElement {

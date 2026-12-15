@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseReviewedSources } from '../lib/reviewed-source.mts';
 import { Workspace, parse } from '../lib/workspace.mts';
 import { tools } from '../lib/tools.mts';
 
@@ -27,11 +28,16 @@ function read(file: string | number): string {
 }
 async function main(argv: readonly string[]): Promise<void> {
   const [command, ...args] = argv;
+  if ((command === 'help' || command === '--help' || command === 'spi') &&
+      args.some(arg => arg === '--reviewed-source' || arg.startsWith('--reviewed-source='))) {
+    throw new Error('--reviewed-source is only for dependency scans and MCP startup');
+  }
   if (!command || command === 'help' || command === '--help') {
     print({
       usage:
         'spi-architect <command> [--root path] [--json object | --input file | --stdin] [--plan-id sha256]',
-      mcp: 'spi-architect mcp [--root path] [--access inspect|write|execute|full]',
+      reviewedSources: 'Repeat --reviewed-source <sha256>:<relative-path> for analyze, map, assess, design, studio, govern or MCP startup.',
+      mcp: 'spi-architect mcp [--root path] [--access inspect|write|execute|full] [--reviewed-source sha256:path]...',
       spi: 'spi-architect spi <upstream CLI arguments>',
       tools,
     });
@@ -53,15 +59,17 @@ async function main(argv: readonly string[]): Promise<void> {
       stdin: { type: 'boolean' },
       access: { type: 'string' },
       'plan-id': { type: 'string' },
+      'reviewed-source': { type: 'string', multiple: true },
     },
   });
+  const reviewedSources = parseReviewedSources(values['reviewed-source'] ?? []);
   const ws = new Workspace(values.root ?? process.env.ARCHITECT_ROOT ?? process.cwd());
   if (command === 'mcp') {
     const access = values.access ?? process.env.ARCHITECT_ACCESS ?? 'inspect';
     if (access !== 'inspect' && access !== 'write' && access !== 'execute' && access !== 'full')
       throw new Error('Invalid access');
     const { startMcp } = await import('../lib/mcp.mts');
-    startMcp(ws.root, access);
+    startMcp(ws.root, access, reviewedSources);
     return;
   }
   if (!tools.some((t) => t.name === 'architect_' + command))
@@ -75,7 +83,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const planId = values['plan-id'];
   if (planId !== undefined && command !== 'apply') throw new Error('--plan-id is only for apply');
   const { execute } = await import('../lib/commands.mts');
-  const report = execute(command, planId !== undefined ? { spec: raw, planId } : raw, ws);
+  const report = execute(command, planId !== undefined ? { spec: raw, planId } : raw, ws, reviewedSources);
   print(report);
   if ('ok' in report && !report.ok) process.exitCode = 1;
 }

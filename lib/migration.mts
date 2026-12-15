@@ -15,12 +15,19 @@ interface FileHash {
   readonly file: string;
   readonly hash: string;
 }
+interface ImportSlot {
+  readonly file: string;
+  readonly index: number;
+  readonly before: string;
+  readonly after: string;
+}
 interface Receipt {
   readonly version: 1;
   readonly spec: Spec;
   readonly binding: Binding;
   readonly original: readonly FileHash[];
   readonly inputs: readonly FileHash[];
+  readonly slots?: readonly ImportSlot[];
 }
 export interface Preview {
   readonly planId: string;
@@ -78,27 +85,188 @@ function inputs(ws: Workspace, spec: Spec): FileHash[] {
 interface Edit {
   readonly text: string;
   readonly detail: ImportChange;
+  readonly slot?: ImportSlot;
 }
-function rewrite(spec: Spec, file: string, text: string, reverse = false): Edit {
+
+interface ParsedNamedImport {
+  readonly leadingBraceSpace: string;
+  readonly trailingBraceSpace: string;
+  readonly items: readonly string[];
+  readonly quote: '"' | "'";
+  readonly specifier: string;
+  readonly semi: string;
+  readonly trailing: string;
+}
+
+function parseNamedImportLine(line: string): ParsedNamedImport | null {
+  const m = /^import[ \t]+\{([ \t]*)([^}]+?)([ \t]*)\}[ \t]+from[ \t]+(["'])([^"']+)\4(;?)([ \t]*\r?)$/.exec(line);
+  if (!m) return null;
+  const rawBody = m[2]!;
+  const items = rawBody.split(',').map((part) => part.trim()).filter(Boolean);
+  if (!items.length) return null;
+  // Reject comments or nested braces inside the specifier list.
+  if (items.some((item) => !/^(?:type[ \t]+)?[A-Za-z_$][\w$]*(?:[ \t]+as[ \t]+[A-Za-z_$][\w$]*)?$/.test(item))) {
+    return null;
+  }
+  return {
+    leadingBraceSpace: m[1]!,
+    trailingBraceSpace: m[3]!,
+    items,
+    quote: m[4] as '"' | "'",
+    specifier: m[5]!,
+    semi: m[6]!,
+    trailing: m[7]!,
+  };
+}
+
+function isValueImportOf(item: string, symbol: string): boolean {
+  const m = /^([A-Za-z_$][\w$]*)(?:[ \t]+as[ \t]+[A-Za-z_$][\w$]*)?$/.exec(item);
+  return m?.[1] === symbol;
+}
+
+function validPreamble(lines: readonly string[]): boolean {
+  let inBlock = false;
+  let inImport = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
+    const trimmed = raw.trim();
+    if (i === 0 && trimmed.startsWith('#!')) continue;
+    if (inBlock) {
+      if (trimmed.includes('*/')) {
+        const after = trimmed.slice(trimmed.indexOf('*/') + 2).trim();
+        inBlock = false;
+        if (after && !after.startsWith('//')) return false;
+      }
+      continue;
+    }
+    if (inImport) {
+      if (/from[ \t]+["'][^"']+["'];?$/.test(trimmed)) inImport = false;
+      continue;
+    }
+    if (!trimmed || trimmed.startsWith('//')) continue;
+    if (trimmed === "'use strict';" || trimmed === '"use strict";' || trimmed === "'use strict'" || trimmed === '"use strict"') continue;
+    if (trimmed.startsWith('/*')) {
+      if (!trimmed.includes('*/')) {
+        inBlock = true;
+      } else {
+        const after = trimmed.slice(trimmed.indexOf('*/') + 2).trim();
+        if (after && !after.startsWith('//')) return false;
+      }
+      continue;
+    }
+    if (trimmed.startsWith('import ')) {
+      if (/from[ \t]+["'][^"']+["'];?$/.test(trimmed) || /^import[ \t]+["'][^"']+["'];?$/.test(trimmed)) {
+        continue;
+      }
+      if (trimmed.includes('{') && !trimmed.includes('}')) {
+        inImport = true;
+        continue;
+      }
+      return false;
+    }
+    return false;
+  }
+  return !inBlock && !inImport;
+}
+
+function rewrite(spec: Spec, file: string, text: string, reverse = false, slot?: ImportSlot): Edit {
   if (!spec.source) throw new Error('An import requires a baseline');
   const legacy = relative(file, spec.source);
   const port = relative(file, portFile(spec));
   const from = reverse ? port : legacy;
   const to = reverse ? legacy : port;
   const lines = text.split('\n');
-  const rx = new RegExp(
-    '^import[ \\t]+\\{[ \\t]*' +
-      spec.symbol +
-      '[ \\t]*\\}[ \\t]+from[ \\t]+([\\x22\\x27])([^\\x22\\x27]+)\\1;?[ \\t]*\\r?$',
+
+  const parsedLines = lines.map((line) => parseNamedImportLine(line));
+  const matches = parsedLines.flatMap((parsed, index) => {
+    if (!parsed || parsed.specifier !== from) return [];
+    const symbolPositions = parsed.items.flatMap((item, pos) => (isValueImportOf(item, spec.symbol) ? [pos] : []));
+    return symbolPositions.length > 0 ? [{ index, parsed, symbolPositions }] : [];
+  });
+  const alreadyTarget = parsedLines.some(
+    (parsed) => parsed && parsed.specifier === to && parsed.items.some((item) => isValueImportOf(item, spec.symbol)),
   );
-  const indexes = lines.flatMap((line, index) => (line.match(rx)?.[2] === from ? [index] : []));
-  if (indexes.length !== 1 || lines.some((line) => line.match(rx)?.[2] === to))
-    throw new Error('Expected one standalone import of ' + spec.symbol + ' from ' + from + ' in ' + file);
-  const index = indexes[0]!;
-  if (lines.slice(0, index).some((line) => !/^(\s*|\/\/.*|import [^;]+;?\s*)$/.test(line)))
-    throw new Error('Only leading, standalone named imports can be rewritten: ' + file);
-  lines[index] = lines[index]!.replace(from, to);
-  return { text: lines.join('\n'), detail: { file, line: index + 1, from, to } };
+  if (matches.length !== 1 || matches[0]!.symbolPositions.length !== 1 || alreadyTarget) {
+    throw new Error('Expected one standalone or named import of ' + spec.symbol + ' from ' + from + ' in ' + file);
+  }
+
+  const hit = matches[0]!;
+  const index = hit.index;
+  const pos = hit.symbolPositions[0]!;
+  if (!validPreamble(lines.slice(0, index))) {
+    throw new Error('Only leading, standalone or named imports can be rewritten: ' + file);
+  }
+
+  // Case 1: Reversing a multi-symbol split import (merge port import back into the preceding legacy import).
+  if (reverse && slot) {
+    const prevIdx = index - 1;
+    const prevParsed = prevIdx >= 0 ? parsedLines[prevIdx] : null;
+    if (!prevParsed || prevParsed.specifier !== legacy || hit.parsed.items.length !== 1) {
+      throw new Error('Cannot reverse split import cleanly: ' + file);
+    }
+    const symbolClause = hit.parsed.items[0]!;
+    if (slot.index < 0 || slot.index > prevParsed.items.length) {
+      throw new Error('Invalid import rollback slot: ' + file);
+    }
+    const restored = [...prevParsed.items];
+    restored.splice(slot.index, 0, symbolClause);
+    const rebuilt =
+      'import {' +
+      prevParsed.leadingBraceSpace +
+      restored.join(', ') +
+      prevParsed.trailingBraceSpace +
+      '} from ' +
+      prevParsed.quote +
+      legacy +
+      prevParsed.quote +
+      prevParsed.semi +
+      prevParsed.trailing;
+    if (lines[prevIdx] !== slot.after || rebuilt !== slot.before) {
+      throw new Error('Consumer import drifted from recorded split: ' + file);
+    }
+    lines.splice(prevIdx, 2, slot.before);
+    return { text: lines.join('\n'), detail: { file, line: prevIdx + 1, from, to } };
+  }
+
+  // Case 2: Standalone single-symbol named import (including aliased `import { sym as alias } from '...'`).
+  if (hit.parsed.items.length === 1) {
+    lines[index] = lines[index]!.replace(from, to);
+    return { text: lines.join('\n'), detail: { file, line: index + 1, from, to } };
+  }
+
+  // Case 3: Forward rewrite of a multi-symbol named import — split migrated symbol onto a companion port import line.
+  if (reverse) {
+    throw new Error('Unexpected multi-symbol port import during rollback: ' + file);
+  }
+  const originalLine = lines[index]!;
+  const symbolClause = hit.parsed.items[pos]!;
+  const remaining = hit.parsed.items.filter((_, i) => i !== pos);
+  const updatedLegacy =
+    'import {' +
+    hit.parsed.leadingBraceSpace +
+    remaining.join(', ') +
+    hit.parsed.trailingBraceSpace +
+    '} from ' +
+    hit.parsed.quote +
+    legacy +
+    hit.parsed.quote +
+    hit.parsed.semi +
+    hit.parsed.trailing;
+  const companionPort =
+    'import { ' +
+    symbolClause +
+    ' } from ' +
+    hit.parsed.quote +
+    port +
+    hit.parsed.quote +
+    hit.parsed.semi +
+    hit.parsed.trailing;
+  lines.splice(index, 1, updatedLegacy, companionPort);
+  return {
+    text: lines.join('\n'),
+    detail: { file, line: index + 1, from, to },
+    slot: { file, index: pos, before: originalLine, after: updatedLegacy },
+  };
 }
 function assertReversible(changes: readonly Change[]): void {
   for (const { file, after } of changes) {
@@ -118,14 +286,23 @@ function build(ws: Workspace, spec: Spec): Build {
   }));
   const imports: ImportChange[] = [];
   const original: FileHash[] = [];
+  const slots: ImportSlot[] = [];
   for (const file of spec.consumers) {
     const before = ws.read(file);
     const edit = rewrite(spec, file, before);
     changes.push({ file, before, after: edit.text });
     imports.push(edit.detail);
     original.push(snapshot(file, before));
+    if (edit.slot) slots.push(edit.slot);
   }
-  const record: Receipt = { version: 1, spec, binding: 'baseline', inputs: deps, original };
+  const record: Receipt = {
+    version: 1,
+    spec,
+    binding: 'baseline',
+    inputs: deps,
+    original,
+    ...(slots.length > 0 ? { slots } : {}),
+  };
   changes.push({ file: receiptFile(spec.name), before: null, after: format(record) });
   assertReversible(changes);
   const files = changes.map((c) => snapshot(c.file, c.after!));
@@ -181,6 +358,21 @@ function hashes(raw: unknown): FileHash[] {
     return { file: word(f.file, /^.{1,240}$/, 'file'), hash: word(f.hash, /^[a-f0-9]{64}$/, 'digest') };
   });
 }
+function parseSlots(raw: unknown): ImportSlot[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new Error('Bad receipt slots');
+  return raw.map((r: unknown) => {
+    const f = fields(r, ['file', 'index', 'before', 'after']);
+    const idx = f.index;
+    if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx > 128) throw new Error('Bad slot index');
+    return {
+      file: word(f.file, /^.{1,240}$/, 'file'),
+      index: idx,
+      before: word(f.before, /^.{1,1024}$/, 'before'),
+      after: word(f.after, /^.{1,1024}$/, 'after'),
+    };
+  });
+}
 function load(ws: Workspace, name: string): State {
   const raw = ws.read(receiptFile(slug(name)));
   const item = parse(raw);
@@ -188,12 +380,14 @@ function load(ws: Workspace, name: string): State {
   const binding = item.binding;
   if (item.version !== 1 || spec.name !== name || (binding !== 'baseline' && binding !== 'candidate'))
     throw new Error('Invalid migration receipt');
+  const slots = parseSlots(item.slots);
   const receipt: Receipt = {
     version: 1,
     spec,
     binding,
     inputs: hashes(item.inputs),
     original: hashes(item.original),
+    ...(slots ? { slots } : {}),
   };
   const drift: string[] = [];
   if (format(receipt) !== raw || receipt.original.length !== spec.consumers.length)
@@ -205,11 +399,12 @@ function load(ws: Workspace, name: string): State {
     if (ws.current(a.file) !== a.content) drift.push(a.file);
     revert.push({ file: a.file, before: a.content, after: null });
   }
+  const slotByFile = new Map((slots ?? []).map((s) => [s.file, s]));
   for (const [index, file] of spec.consumers.entries()) {
     const text = ws.read(file);
     const expected = receipt.original[index]!;
     try {
-      const before = rewrite(spec, file, text, true).text;
+      const before = rewrite(spec, file, text, true, slotByFile.get(file)).text;
       if (expected.file !== file || digest(before) !== expected.hash) drift.push(file);
       revert.push({ file, before: text, after: before });
     } catch {

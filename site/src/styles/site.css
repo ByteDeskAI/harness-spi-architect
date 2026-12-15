@@ -101,8 +101,10 @@ html {
 }
 
 #root header:has(nav[aria-label="Primary"]) > div {
+  width: 100%;
+  max-width: none;
+  padding-inline: var(--space-5);
   gap: var(--space-2) var(--space-3);
-  max-width: var(--max);
 }
 
 #root header:has(nav[aria-label="Primary"]) a[href="/"]:not(nav a) {
@@ -246,8 +248,7 @@ html {
   #root nav[aria-label="Primary"] {
     order: 3;
     flex: 1 0 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
   }
 
   #root nav[aria-label="Primary"] a {
@@ -317,7 +318,7 @@ html {
   }
 }
 
-@media (max-width: 440px) {
+@media (max-width: 500px) {
   #root nav[aria-label="Primary"] a {
     padding-inline: var(--space-0-5);
     font-size: var(--font-size-caption);
@@ -328,15 +329,30 @@ html {
   }
 }
 
+/* Keep the directory and local routes visible without a horizontal scroll. */
+@media (max-width: 540px) {
+  #root nav[aria-label="Primary"]:has(> a:nth-child(6)) a {
+    flex-basis: calc(100% / 3 - var(--space-0-5));
+    justify-content: center;
+  }
+}
+
+@media (max-width: 379px) {
+  #root nav[aria-label="Primary"] {
+    justify-content: space-evenly;
+  }
+
+  #root nav[aria-label="Primary"] a {
+    flex-basis: calc(100% / 3 - var(--space-0-5));
+    justify-content: center;
+  }
+}
+
 @media (max-width: 359px) {
   #root header:has(nav[aria-label="Primary"]) a[href="/"]:not(nav a) {
     font-size: var(--font-size-caption);
   }
 
-  #root nav[aria-label="Primary"] {
-    flex-wrap: wrap;
-    justify-content: space-evenly;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -351,4 +367,37 @@ html {
   #root nav[aria-label="Primary"] a[aria-current="page"]::after {
     outline: var(--line-width) solid currentColor;
   }
+}
+
+/* Command examples share the article width and leave inline prose readable. */
+.hd-prose .command-slot {
+  margin-block: var(--space-4);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.hd-prose td .command-slot {
+  margin: 0;
+  min-inline-size: min(17rem, 72vw);
+}
+#root .hd-prose :is(.hd-code-block,code,td)[hidden] { display: none; }
+#root .hd-prose .command-reference button {
+  display: inline;
+  min-block-size: 0;
+  min-height: 0;
+  padding: 0 var(--space-1);
+  color: var(--accent-text);
+  background: var(--bg-000);
+  font: var(--font-size-small) / var(--leading-body) var(--font-mono);
+  overflow-wrap: anywhere;
+  border: 0;
+  border-bottom: var(--line-width) dotted currentColor;
+  cursor: pointer;
+}
+#root .hd-prose .command-reference button:hover { color: var(--signal); }
+#root .hd-prose [data-command-example] code {
+  white-space: pre-wrap;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-100);
 }

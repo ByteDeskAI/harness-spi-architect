@@ -6,17 +6,19 @@ status: stable
 tags: [harness-spi-architect, installation]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T19:04:00Z"
-stale_after: "2027-06-12T19:04:00Z"
+  at: "2026-12-13T05:18:00Z"
+stale_after: "2027-06-13T05:18:00Z"
 ---
 
 Use Node.js 22.18 or newer on the host. The installed plugin includes the framework runtime and Studio. The developer checkout also contains examples, source for the website and tests.
 
+Helms-AI hosts the [marketplace](https://github.com/Helms-AI/marketplace). Its registered name remains `ryanhelms`, so existing installations can keep using `harness-spi-architect@helms-ai`.
+
 ## Claude Code
 
 ```sh
-claude plugin marketplace add ryanhelms/marketplace
-claude plugin install harness-spi-architect@ryanhelms
+claude plugin marketplace add Helms-AI/marketplace
+claude plugin install harness-spi-architect@helms-ai
 ```
 
 Restart the host and ask it to call `architect_catalog`.
@@ -24,8 +26,8 @@ Restart the host and ask it to call `architect_catalog`.
 ## Codex
 
 ```sh
-codex plugin marketplace add https://github.com/ryanhelms/marketplace
-codex plugin add harness-spi-architect@ryanhelms
+codex plugin marketplace add https://github.com/Helms-AI/marketplace
+codex plugin add harness-spi-architect@helms-ai
 ```
 
 If the marketplace is already registered, skip the first command. You can also install Architect from the plugin browser. Restart the session. If your host uses a different plugin cache layout, set `HARNESS_SPI_ARCHITECT_ROOT` to the absolute installed directory.
@@ -36,7 +38,7 @@ Copy the entire `plugins/harness-spi-architect` folder from the marketplace into
 
 ## Any stdio MCP host
 
-Clone the [source](https://github.com/ryanhelms/harness-spi-architect) or use the packaged directory. Adapt these absolute paths to your installation and the project you want to inspect.
+Clone the [source](https://github.com/Helms-AI/harness-spi-architect) or use the packaged directory. Adapt these absolute paths to your installation and the project you want to inspect.
 
 ```json
 {

@@ -1,0 +1,5 @@
+{
+  "name": "harness-spi",
+  "version": "0.13.0",
+  "description": "Thin Harness SPI SDK + TCK plugin and SEP-1865 MCP Apps Studio referencing the AI-optimized HTTP framework catalog (MCP -> CLI -> HTTP)."
+}

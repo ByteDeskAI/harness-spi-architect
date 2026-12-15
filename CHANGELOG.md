@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.1 (2026-12-14)
+
+- Install commands use the `helms-ai` marketplace name. The marketplace catalog was renamed from `ryanhelms`.
+
+## 0.5.0 — 2026-12-13
+
+- Support nested objects, optional fields, nullable fields (`T | null`), typed arrays, and string-literal unions in `extract`, `blueprint`, generated `models.mts` validators, and isolated `verify` fingerprinting.
+- Support multi-symbol named imports (splitting the migrated symbol onto a companion port import), aliased named imports (`import { sym as alias }`), and leading block comments/multiline imports in `migration`, preserving exact byte-for-byte rollback.
+- Unified the pinned Harness SPI runtime and catalog onto Harness SPI 0.13.0.
+
+## 0.4.3 — 2026-12-13
+
+- Use the public Rulebook hub in the Rulebook Engine 0.1.1 conformance fixtures. Pin the catalog separately to keep the Harness SPI 0.9.0 runtime unchanged.
+
+## 0.4.2 — 2026-12-13
+
+- Restore GitHub setup checks after the move to Helms-AI. Update repository and marketplace links, keep the ryanhelms install alias and select the dependency sync app by repository owner.
+
+## 0.4.1 — 2026-12-12
+
+- Resolve reviewed TypeScript files referenced by their emitted JavaScript names. An exact JavaScript target keeps priority.
+
+## 0.4.0 — 2026-12-12
+
+- Check imports from operator-approved source files by exact path and SHA-256. Show reviewed files in Studio and keep governance incomplete on changed or missing approvals.
+
+## 0.3.3 — 2026-12-12
+
+- Resolve asset and protected imports by path, distinguish Go operations invoked through a selected provider, and validate Claude project instructions separately from the shipped plugin.
+
 ## 0.3.2 — 2026-12-12
 
 - Build Studio and the site with the Helms AI design packages and use the transferred deployment vault.

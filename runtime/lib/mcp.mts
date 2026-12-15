@@ -7,12 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import plugin from '../plugin.json' with { type: 'json' };
 
 const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const CLI_ENTRY = path.join(PLUGIN_ROOT, 'scripts', 'harness-spi.mts');
 const CLI_CORE_ENTRY = path.join(PLUGIN_ROOT, 'lib', 'cli-core.mts');
 const WORKER_IDLE_TIMEOUT_MS = 15_000;
-const PKG = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')) as { version: string };
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 export const STUDIO_RESOURCE_URI = 'ui://harness-spi/studio.html';
@@ -1125,6 +1125,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
           contract_range: { type: 'string', description: 'Optional SemVer range constraint (e.g. "^1.1.0", "~0.2.1").' },
           include_prerelease: { type: 'boolean' },
           cardinality: { type: 'string', enum: ['singleton', 'collection', 'pipeline'] },
+          lockfile_mode: { type: 'string', enum: ['off', 'warn', 'strict'] },
+          lockfile_path: { type: 'string' },
           workspace: { type: 'string' },
         },
       },
@@ -1135,6 +1137,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
         pushFlag(argv, 'range', a.contract_range);
         if (a.include_prerelease) argv.push('--include-prerelease');
         pushFlag(argv, 'cardinality', a.cardinality);
+        pushFlag(argv, 'lockfile-mode', a.lockfile_mode);
+        pushFlag(argv, 'lockfile', a.lockfile_path);
         pushFlag(argv, 'workspace', a.workspace);
         return { view: 'graph', explain: await run(argv) };
       },
@@ -1192,6 +1196,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
           policy: { type: 'string' },
           fail_mode: { type: 'string', enum: ['fail-open', 'fail-closed'] },
           validate_output: { type: 'boolean', description: 'Validate input/output against resolved contract schemas (default true).' },
+          lockfile_mode: { type: 'string', enum: ['off', 'warn', 'strict'] },
+          lockfile_path: { type: 'string' },
           workspace: { type: 'string' },
         },
       },
@@ -1206,6 +1212,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
         pushFlag(argv, 'policy', a.policy);
         pushFlag(argv, 'fail-mode', a.fail_mode);
         if (a.validate_output === false) argv.push('--no-validate-output');
+        pushFlag(argv, 'lockfile-mode', a.lockfile_mode);
+        pushFlag(argv, 'lockfile', a.lockfile_path);
         pushFlag(argv, 'workspace', a.workspace);
         const res = await run(argv);
         return { view: 'playground', focusContract: (typeof res.contract === 'string' && res.contract) || contract, invocation: res, ok: res.ok };
@@ -1260,6 +1268,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
           provider: { type: 'string' },
           contract_version: { type: 'string', description: 'Optional exact SemVer TCK revision override.' },
           descriptor_path: { type: 'string' },
+          strict_negative: { type: 'boolean', description: 'Fail on optional negative checks when not satisfied.' },
+          run_composition: { type: 'boolean', description: 'Execute compositionChecks (default true).' },
           workspace: { type: 'string' },
         },
       },
@@ -1269,6 +1279,8 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
         if (provider) argv.push(provider);
         pushFlag(argv, 'contract-version', a.contract_version);
         pushFlag(argv, 'descriptor', a.descriptor_path);
+        if (a.strict_negative) argv.push('--strict-negative');
+        if (a.run_composition === false) argv.push('--no-composition');
         pushFlag(argv, 'workspace', a.workspace);
         return { view: 'tck', tck: await run(argv) };
       },
@@ -1832,6 +1844,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
         additionalProperties: false,
         properties: {
           contracts: { type: 'array', items: { type: 'string' } },
+          include_providers: { type: 'boolean', description: 'Record registered provider contract versions and local entrypoint SHA-256 digests.' },
           workspace: { type: 'string' },
         },
       },
@@ -1839,6 +1852,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
         const argv = ['lock', 'generate'];
         const contracts = strArrayArg(a, 'contracts');
         if (contracts && contracts.length > 0) pushFlag(argv, 'contracts', contracts.join(','));
+        if (a.include_providers) argv.push('--include-providers');
         pushFlag(argv, 'workspace', a.workspace);
         return run(argv);
       },
@@ -1948,7 +1962,7 @@ export async function handleRpc(
     return ok({
       protocolVersion: version,
       capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: 'harness-spi', version: PKG.version },
+      serverInfo: { name: plugin.name, version: plugin.version },
     });
   }
 

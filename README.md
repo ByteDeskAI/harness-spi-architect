@@ -3,7 +3,7 @@
 Map a codebase, generate a guarded application kernel and replace a provider behind a tested contract. Run with Node.js 22.18 or later. The plugin includes a pinned Harness SPI runtime and an offline interactive Studio.
 
 ```text
-/plugin install harness-spi-architect --marketplace ryanhelms/marketplace
+/plugin install harness-spi-architect --marketplace Helms-AI/marketplace
 ```
 
 From a checkout, try the sample without changing files.

@@ -1,9 +1,10 @@
 // Generic Data-Driven Technology Compatibility Kit (TCK) Execution Engine.
 // Executes ANY contract's HTTP/cached .tck.json suite against static, state, exec, ipc, or hybrid providers!
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { SpiCatalogClient } from './catalog-client.mts';
 import { SpiContainer, checkDescriptorHealth, listProviders, type SpiContractInvoker } from './container.mts';
-import { checkDescriptorPermissions, readJsonSafe } from './paths.mts';
+import { PACKAGE_VERSION, checkDescriptorPermissions, readJsonSafe } from './paths.mts';
 import {
   channelToDefaultVersion,
   contractVersionMatchesChannel,
@@ -14,9 +15,11 @@ import type {
   ContractJsonSchema,
   ContractModelDef,
   ContractSpecification,
+  PolicyVerdict,
   ProviderDescriptor,
   ProviderEntry,
   TckAssertion,
+  TckCompositionCheckSpec,
   TransportInvokeResult,
 } from './types.mts';
 import { ContractUriResolver } from './uri-resolver.mts';
@@ -219,9 +222,12 @@ export function validateOutputSchema(
   return validateSchemaRecursive(value, schema, models, rootPath, new Set<string>());
 }
 
+export type TckCheckCategory = 'descriptor' | 'check' | 'negative' | 'composition';
+
 export interface TckCheckOutcome {
   readonly id: string;
   readonly title: string;
+  readonly category?: TckCheckCategory;
   readonly op?: string;
   readonly transport?: string;
   readonly durationMs?: number;
@@ -258,6 +264,8 @@ export interface RunTckOptions {
   readonly descriptorPath?: string | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly workspaceRoot?: string;
+  readonly strictNegative?: boolean;
+  readonly runComposition?: boolean;
 }
 
 function getPathValue(obj: unknown, dotPath: string): unknown {
@@ -270,7 +278,7 @@ function getPathValue(obj: unknown, dotPath: string): unknown {
   return cur;
 }
 
-function evaluateAssertions(result: unknown, assertions: readonly TckAssertion[] = []): string[] {
+export function evaluateTckAssertions(result: unknown, assertions: readonly TckAssertion[] = []): string[] {
   const failures: string[] = [];
   for (const a of assertions) {
     const val = getPathValue(result, a.path);
@@ -286,16 +294,228 @@ function evaluateAssertions(result: unknown, assertions: readonly TckAssertion[]
       failures.push(`Expected "${a.path}" to be a boolean (got ${typeof val})`);
     } else if (a.type === 'string' && typeof val !== 'string') {
       failures.push(`Expected "${a.path}" to be a string (got ${typeof val})`);
-    } else if (a.type === 'number' && typeof val !== 'number') {
+    } else if (a.type === 'number' && (typeof val !== 'number' || !Number.isFinite(val))) {
       failures.push(`Expected "${a.path}" to be a number (got ${typeof val})`);
     } else if (a.type === 'integer' && (typeof val !== 'number' || !Number.isInteger(val))) {
       failures.push(`Expected "${a.path}" to be an integer (got ${JSON.stringify(val)})`);
+    } else if (a.type === 'null' && val !== null) {
+      failures.push(`Expected "${a.path}" to be null (got ${JSON.stringify(val)})`);
     }
     if (Array.isArray(a.enum) && !a.enum.includes(val)) {
       failures.push(`Expected "${a.path}" to be one of [${a.enum.join(', ')}] (got ${JSON.stringify(val)})`);
     }
+    if (a.equals !== undefined && !isDeepStrictEqual(val, a.equals)) {
+      failures.push(`Expected "${a.path}" to equal ${JSON.stringify(a.equals)} (got ${JSON.stringify(val)})`);
+    }
+    if (typeof a.pattern === 'string') {
+      if (typeof val !== 'string') {
+        failures.push(`Expected "${a.path}" to be a string matching /${a.pattern}/ (got ${typeof val})`);
+      } else {
+        const re = new RegExp(a.pattern);
+        if (!re.test(val)) {
+          failures.push(`Expected "${a.path}" ("${val}") to match pattern /${a.pattern}/`);
+        }
+      }
+    }
+    if (typeof a.minLength === 'number') {
+      if (typeof val !== 'string' || val.length < a.minLength) {
+        failures.push(`Expected "${a.path}" string length >= ${a.minLength}`);
+      }
+    }
+    if (typeof a.maxLength === 'number') {
+      if (typeof val !== 'string' || val.length > a.maxLength) {
+        failures.push(`Expected "${a.path}" string length <= ${a.maxLength}`);
+      }
+    }
+    if (typeof a.minItems === 'number') {
+      if (!Array.isArray(val) || val.length < a.minItems) {
+        failures.push(`Expected "${a.path}" array length >= ${a.minItems}`);
+      }
+    }
+    if (typeof a.maxItems === 'number') {
+      if (!Array.isArray(val) || val.length > a.maxItems) {
+        failures.push(`Expected "${a.path}" array length <= ${a.maxItems}`);
+      }
+    }
+    if (typeof a.minimum === 'number') {
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < a.minimum) {
+        failures.push(`Expected "${a.path}" >= ${a.minimum} (got ${JSON.stringify(val)})`);
+      }
+    }
+    if (typeof a.maximum === 'number') {
+      if (typeof val !== 'number' || !Number.isFinite(val) || val > a.maximum) {
+        failures.push(`Expected "${a.path}" <= ${a.maximum} (got ${JSON.stringify(val)})`);
+      }
+    }
   }
   return failures;
+}
+
+async function runCompositionCheck(
+  check: TckCompositionCheckSpec,
+  channel: string,
+  entry: ProviderEntry,
+  container: SpiContractInvoker,
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): Promise<TckCheckOutcome> {
+  const params: Record<string, unknown> = { ...(check.params || {}) };
+  if (params.repoRoot === '.') params.repoRoot = workspaceRoot;
+  if (params.cwd === '.') params.cwd = workspaceRoot;
+  const started = Date.now();
+
+  const subjectVersion = entry.descriptor.contractVersion || channelToDefaultVersion(channel) || '1.0.0';
+  const subjectFeatures = Array.isArray(entry.descriptor.features) ? entry.descriptor.features : [];
+
+  if (check.kind === 'pipeline-fail-fast-deny') {
+    let subjectInvoked = false;
+    const sandbox = new SpiContainer({ env, workspaceRoot, caller: `harness-spi-tck@${PACKAGE_VERSION}` });
+    sandbox.inject(channel, [
+      {
+        id: '__tck_deny_stage__',
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 10000,
+        invoke: async () => ({ decision: 'deny', reason: 'tck-synthetic-deny', failClosed: true }),
+      },
+      {
+        id: entry.id,
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 100,
+        invoke: async (op: string, p: Record<string, unknown>): Promise<unknown> => {
+          subjectInvoked = true;
+          const out = await container.invokeDescriptor(entry, op, p);
+          if (!out.ok) throw new Error(out.error?.message || 'provider failed');
+          return out.result;
+        },
+      },
+    ]);
+    const res = await sandbox.invokePipeline<Record<string, unknown>>(channel, check.op, params, {
+      policy: 'fail-fast-deny',
+      failMode: 'fail-closed',
+    });
+    const verdict = res.verdict as PolicyVerdict | undefined;
+    const passed = res.ok && res.shortCircuited === true && verdict?.decision === 'deny' && !subjectInvoked;
+    return {
+      id: check.id,
+      title: check.title,
+      category: 'composition',
+      op: check.op,
+      transport: entry.descriptor.transport,
+      durationMs: Date.now() - started,
+      passed,
+      skipped: false,
+      detail: passed
+        ? 'OK'
+        : `Expected pipeline short-circuit deny before subject stage (shortCircuited=${String(res.shortCircuited)}, decision=${String(verdict?.decision)}, subjectInvoked=${String(subjectInvoked)})`,
+    };
+  }
+
+  if (check.kind === 'pipeline-fail-closed') {
+    const sandbox = new SpiContainer({ env, workspaceRoot, caller: `harness-spi-tck@${PACKAGE_VERSION}` });
+    sandbox.inject(channel, [
+      {
+        id: entry.id,
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 1000,
+        invoke: async (op: string, p: Record<string, unknown>): Promise<unknown> => {
+          const out = await container.invokeDescriptor(entry, op, p);
+          if (!out.ok) throw new Error(out.error?.message || 'provider failed');
+          return out.result;
+        },
+      },
+      {
+        id: '__tck_faulty_stage__',
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 1,
+        invoke: async () => {
+          throw new Error('tck-synthetic-stage-crash');
+        },
+      },
+    ]);
+    const res = await sandbox.invokePipeline<Record<string, unknown>>(channel, check.op, params, {
+      policy: 'fail-fast-deny',
+      failMode: 'fail-closed',
+    });
+    const verdict = res.verdict as PolicyVerdict | undefined;
+    const subjectStage = res.stages.find((s) => s.provider === entry.id);
+    const passed =
+      res.ok &&
+      Boolean(subjectStage?.ok) &&
+      res.shortCircuited === true &&
+      verdict?.decision === 'deny';
+    return {
+      id: check.id,
+      title: check.title,
+      category: 'composition',
+      op: check.op,
+      transport: entry.descriptor.transport,
+      durationMs: Date.now() - started,
+      passed,
+      skipped: false,
+      detail: passed
+        ? 'OK'
+        : `Expected fail-closed deny verdict after subject stage (subjectOk=${String(subjectStage?.ok)}, shortCircuited=${String(res.shortCircuited)}, decision=${String(verdict?.decision)})`,
+    };
+  }
+
+  if (check.kind === 'collection-isolation') {
+    const sandbox = new SpiContainer({ env, workspaceRoot, caller: `harness-spi-tck@${PACKAGE_VERSION}` });
+    sandbox.inject(channel, [
+      {
+        id: entry.id,
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 100,
+        invoke: async (op: string, p: Record<string, unknown>): Promise<unknown> => {
+          const out = await container.invokeDescriptor(entry, op, p);
+          if (!out.ok) throw new Error(out.error?.message || 'provider failed');
+          return out.result;
+        },
+      },
+      {
+        id: '__tck_faulty_contributor__',
+        contractVersion: subjectVersion,
+        features: subjectFeatures,
+        priority: 200,
+        invoke: async () => {
+          throw new Error('tck-synthetic-contributor-fault');
+        },
+      },
+    ]);
+    const res = await sandbox.invokeCollection(channel, check.op, params);
+    const healthyOk = res.results.some((item) => item.provider === entry.id && item.ok);
+    const faultIsolated = res.errors.some((item) => item.provider === '__tck_faulty_contributor__' && !item.ok);
+    const passed = res.ok && healthyOk && faultIsolated;
+    return {
+      id: check.id,
+      title: check.title,
+      category: 'composition',
+      op: check.op,
+      transport: entry.descriptor.transport,
+      durationMs: Date.now() - started,
+      passed,
+      skipped: false,
+      detail: passed
+        ? 'OK'
+        : `Expected healthy subject result with faulty contributor isolated (healthyOk=${String(healthyOk)}, faultIsolated=${String(faultIsolated)})`,
+    };
+  }
+
+  return {
+    id: check.id,
+    title: check.title,
+    category: 'composition',
+    op: check.op,
+    transport: entry.descriptor.transport,
+    durationMs: Date.now() - started,
+    passed: true,
+    skipped: true,
+    detail: `Skipped unsupported composition check kind "${check.kind}"`,
+  };
 }
 
 export interface SpiTckRunnerOptions {
@@ -338,6 +558,8 @@ export class SpiTckRunner {
     descriptorPath = null,
     env = this.env,
     workspaceRoot = this.defaultWorkspaceRoot,
+    strictNegative = false,
+    runComposition = true,
   }: RunTckOptions): Promise<TckVerificationResult> {
     const ref = parseContractRef(contractId);
     const channel = ref ? ref.contract : contractId;
@@ -406,13 +628,14 @@ export class SpiTckRunner {
     };
 
     const container =
-      this.container ?? new SpiContainer({ env, workspaceRoot, caller: 'harness-spi-tck@0.4.0' });
+      this.container ?? new SpiContainer({ env, workspaceRoot, caller: `harness-spi-tck@${PACKAGE_VERSION}` });
     const results: TckCheckOutcome[] = [];
 
     const needsStrictPerms = ['exec', 'ipc', 'hybrid'].includes(entry.descriptor.transport);
     results.push({
       id: 'descriptor-permissions',
       title: 'Descriptor permissions & ownership (0600, non-symlink, same UID)',
+      category: 'descriptor',
       passed: needsStrictPerms ? entry.permissions.ok : true,
       skipped: false,
       detail: entry.permissions.ok ? 'OK' : entry.permissions.reason || 'Permission check failed',
@@ -424,6 +647,7 @@ export class SpiTckRunner {
     results.push({
       id: 'contract-version-valid',
       title: `Declared contractVersion is valid SemVer matching epoch channel ${channel}`,
+      category: 'descriptor',
       passed: versionValid,
       skipped: false,
       detail: explicitDescVersion
@@ -438,6 +662,7 @@ export class SpiTckRunner {
     results.push({
       id: 'required-features',
       title: `Advertises required contract features (${(suite.requiredFeatures || []).join(', ') || 'none'})`,
+      category: 'descriptor',
       passed: missingReq.length === 0,
       skipped: false,
       detail: missingReq.length === 0 ? 'All required features present' : `Missing: ${missingReq.join(', ')}`,
@@ -446,6 +671,7 @@ export class SpiTckRunner {
     results.push({
       id: 'descriptor-health',
       title: 'Provider health precheck passes',
+      category: 'descriptor',
       passed: entry.health.ok,
       skipped: false,
       detail: entry.health.ok ? entry.health.status : `${entry.health.status}: ${entry.health.reason}`,
@@ -456,6 +682,7 @@ export class SpiTckRunner {
         results.push({
           id: check.id,
           title: check.title,
+          category: 'check',
           passed: true,
           skipped: true,
           detail: `Skipped (optional feature "${check.whenFeature}" not advertised)`,
@@ -488,7 +715,7 @@ export class SpiTckRunner {
             issues.push(`Expected ok:true, got error ${lastOut.error?.code}: ${lastOut.error?.message}`);
             break;
           }
-          const assertErrs = evaluateAssertions(lastOut.result, check.assertions || []);
+          const assertErrs = evaluateTckAssertions(lastOut.result, check.assertions || []);
           if (assertErrs.length > 0) {
             passed = false;
             issues.push(...assertErrs);
@@ -519,6 +746,13 @@ export class SpiTckRunner {
             issues.push(`Expected error.code "${check.expectErrorCode}", got "${lastOut.error?.code}"`);
             break;
           }
+          if (check.expectRetryable !== undefined && lastOut.error?.retryable !== check.expectRetryable) {
+            passed = false;
+            issues.push(
+              `Expected error.retryable ${String(check.expectRetryable)}, got ${String(lastOut.error?.retryable)}`,
+            );
+            break;
+          }
         }
       }
       const durationMs = Date.now() - started;
@@ -530,6 +764,7 @@ export class SpiTckRunner {
       results.push({
         id: check.id,
         title: check.title,
+        category: 'check',
         op: check.op,
         transport: lastOut?.transport || entry.descriptor.transport,
         durationMs,
@@ -537,6 +772,76 @@ export class SpiTckRunner {
         skipped,
         detail: skipped ? skipReason : passed ? 'OK' : issues.join('; '),
       });
+    }
+
+    for (const neg of suite.negative || []) {
+      const checkId = `negative:${neg.id}`;
+      if (neg.whenFeature && !advertised.has(neg.whenFeature)) {
+        results.push({
+          id: checkId,
+          title: neg.title,
+          category: 'negative',
+          op: neg.op,
+          passed: true,
+          skipped: true,
+          detail: `Skipped (optional feature "${neg.whenFeature}" not advertised)`,
+        });
+        continue;
+      }
+
+      const params: Record<string, unknown> = { ...(neg.params || {}) };
+      if (params.repoRoot === '.') params.repoRoot = workspaceRoot;
+      if (params.cwd === '.') params.cwd = workspaceRoot;
+
+      const started = Date.now();
+      const out = await container.invokeDescriptor(entry, neg.op, params);
+      const durationMs = Date.now() - started;
+      const issues: string[] = [];
+      let passed = true;
+      let skipped = false;
+      let skipReason = '';
+
+      if (out.ok) {
+        if (neg.optional && !strictNegative) {
+          skipped = true;
+          skipReason = `Skipped optional negative check (provider returned ok:true instead of ${neg.expectErrorCode})`;
+        } else {
+          passed = false;
+          issues.push(`Expected structured error ${neg.expectErrorCode} (ok:false), got ok:true`);
+        }
+      } else {
+        if (neg.expectErrorCode && out.error?.code !== neg.expectErrorCode) {
+          if (neg.optional && !strictNegative && out.error?.code === 'UNSUPPORTED_OP') {
+            skipped = true;
+            skipReason = `Skipped optional negative check ("${neg.op}" returned UNSUPPORTED_OP)`;
+          } else {
+            passed = false;
+            issues.push(`Expected error.code "${neg.expectErrorCode}", got "${out.error?.code}"`);
+          }
+        }
+        if (passed && !skipped && neg.expectRetryable !== undefined && out.error?.retryable !== neg.expectRetryable) {
+          passed = false;
+          issues.push(`Expected error.retryable ${String(neg.expectRetryable)}, got ${String(out.error?.retryable)}`);
+        }
+      }
+
+      results.push({
+        id: checkId,
+        title: neg.title,
+        category: 'negative',
+        op: neg.op,
+        transport: out.transport || entry.descriptor.transport,
+        durationMs,
+        passed,
+        skipped,
+        detail: skipped ? skipReason : passed ? 'OK' : issues.join('; '),
+      });
+    }
+
+    if (runComposition) {
+      for (const comp of suite.compositionChecks || []) {
+        results.push(await runCompositionCheck(comp, channel, entry, container, workspaceRoot, env));
+      }
     }
 
     const failed = results.filter((r) => !r.passed);

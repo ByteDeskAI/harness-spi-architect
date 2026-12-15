@@ -1,0 +1,812 @@
+{
+  "specVersion": "1.0.0",
+  "service": {
+    "name": "harness-spi-architect",
+    "toolPrefix": "architect",
+    "version": "0.5.1",
+    "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts."
+  },
+  "operations": [
+    {
+      "id": "architect.analyze",
+      "cli": {
+        "path": ["analyze"],
+        "summary": "Map workspace dependencies, integrations, cycles, capabilities and ranked contract candidates."
+      },
+      "mcp": {
+        "name": "architect_analyze",
+        "title": "Analyze Workspace",
+        "description": "Map dependencies, integrations, cycles and declared capabilities. Rank contract candidates without executing workspace code."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["files", "edges", "cycles", "languages", "frameworks", "warnings", "truncated", "recommendations", "diagrams"],
+        "properties": {
+          "files": { "type": "array" },
+          "edges": { "type": "array" },
+          "cycles": { "type": "array" },
+          "languages": { "type": "array", "items": { "type": "string" } },
+          "frameworks": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "truncated": { "type": "boolean" },
+          "recommendations": { "type": "array" },
+          "diagrams": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.extract",
+      "cli": {
+        "path": ["extract"],
+        "summary": "Infer a private contract specification draft from a TypeScript async export."
+      },
+      "mcp": {
+        "name": "architect_extract",
+        "title": "Extract Contract Draft",
+        "description": "Infer a private draft from a TypeScript async export. Replace placeholder examples before use."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+          "source": { "type": "string" },
+          "symbol": { "type": "string" }
+        },
+        "required": ["name", "source", "symbol"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["spec", "warnings"],
+        "properties": {
+          "spec": { "type": "object" },
+          "warnings": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "id": "architect.generate",
+      "cli": {
+        "path": ["generate"],
+        "summary": "Generate a typed SDK and examples in memory from a local contract specification."
+      },
+      "mcp": {
+        "name": "architect_generate",
+        "title": "Generate Typed SDK",
+        "description": "Generate a typed SDK and examples in memory from a local contract specification."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+              "symbol": { "type": "string" },
+              "source": { "type": "string" },
+              "candidate": { "type": "string" },
+              "caller": { "type": "string" },
+              "consumers": { "type": "array", "items": { "type": "string" } },
+              "boundary": { "enum": ["internal", "external"] },
+              "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+              "fixtures": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "input": { "type": "object", "minProperties": 1 },
+                    "output": { "type": "object", "minProperties": 1 }
+                  },
+                  "required": ["input", "output"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["name", "symbol", "fixtures"],
+            "additionalProperties": false
+          },
+          "language": { "enum": ["ts", "py", "go", "bridge"] }
+        },
+        "required": ["spec", "language"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["files"],
+        "properties": {
+          "files": { "type": "array" }
+        }
+      }
+    },
+    {
+      "id": "architect.portfolio",
+      "cli": {
+        "path": ["portfolio"],
+        "summary": "Inspect explicitly named direct child checkouts and compare contract declarations."
+      },
+      "mcp": {
+        "name": "architect_portfolio",
+        "title": "Inspect Portfolio",
+        "description": "Inspect explicitly named direct child checkouts and compare contract declarations."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1,
+            "maxItems": 16
+          }
+        },
+        "required": ["projects"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["projects", "shared"],
+        "properties": {
+          "projects": { "type": "array" },
+          "shared": { "type": "array" }
+        }
+      }
+    },
+    {
+      "id": "architect.map",
+      "cli": {
+        "path": ["map"],
+        "summary": "Generate Mermaid dependency and context diagrams with scan warnings."
+      },
+      "mcp": {
+        "name": "architect_map",
+        "title": "Generate Dependency Map",
+        "description": "Generate Mermaid dependency and context diagrams with scan warnings."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["context", "dependencies", "unresolved", "targetOnly", "truncated", "warnings"],
+        "properties": {
+          "context": { "type": "string" },
+          "dependencies": { "type": "string" },
+          "unresolved": { "type": "array" },
+          "targetOnly": { "type": "array" },
+          "truncated": { "type": "boolean" },
+          "warnings": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "id": "architect.assess",
+      "cli": {
+        "path": ["assess"],
+        "summary": "Rank contract opportunities and summarize evidence and coverage."
+      },
+      "mcp": {
+        "name": "architect_assess",
+        "title": "Assess Contract Opportunities",
+        "description": "Rank contract opportunities and summarize evidence and coverage."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["fileCount", "dependencyCount", "cycles", "languages", "frameworks", "warnings", "truncated", "recommendations"],
+        "properties": {
+          "fileCount": { "type": "integer" },
+          "dependencyCount": { "type": "integer" },
+          "cycles": { "type": "array" },
+          "languages": { "type": "array", "items": { "type": "string" } },
+          "frameworks": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "truncated": { "type": "boolean" },
+          "recommendations": { "type": "array" }
+        }
+      }
+    },
+    {
+      "id": "architect.design",
+      "cli": {
+        "path": ["design"],
+        "summary": "Compare internal and isolated integration designs using observed source evidence."
+      },
+      "mcp": {
+        "name": "architect_design",
+        "title": "Compare Integration Designs",
+        "description": "Compare internal and isolated integration designs using observed source evidence."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["options", "assessment"],
+        "properties": {
+          "options": { "type": "array" },
+          "assessment": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.catalog",
+      "cli": {
+        "path": ["catalog"],
+        "summary": "List pinned SPI contracts and operations offline."
+      },
+      "mcp": {
+        "name": "architect_catalog",
+        "title": "List Pinned SPI Contracts",
+        "description": "List pinned SPI contracts and operations offline."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["contracts"],
+        "properties": {
+          "contracts": { "type": "array" }
+        }
+      }
+    },
+    {
+      "id": "architect.studio",
+      "cli": {
+        "path": ["studio"],
+        "summary": "Open an interactive dependency map and explore trust boundaries."
+      },
+      "mcp": {
+        "name": "architect_studio",
+        "title": "Open Architect Studio",
+        "description": "Open an interactive dependency map and explore trust boundaries."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["files", "edges", "cycles", "languages", "frameworks", "warnings", "truncated", "recommendations", "diagrams"],
+        "properties": {
+          "files": { "type": "array" },
+          "edges": { "type": "array" },
+          "cycles": { "type": "array" },
+          "languages": { "type": "array", "items": { "type": "string" } },
+          "frameworks": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "truncated": { "type": "boolean" },
+          "recommendations": { "type": "array" },
+          "diagrams": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.document",
+      "cli": {
+        "path": ["document"],
+        "summary": "Write an offline HTML report at .harness-spi/report.html without overwriting."
+      },
+      "mcp": {
+        "name": "architect_document",
+        "title": "Write Offline HTML Report",
+        "description": "Write an offline report at .harness-spi/report.html. Refuses to overwrite."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true,
+        "idempotent": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "file", "files"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "file": { "type": "string" },
+          "files": { "type": "integer" }
+        }
+      }
+    },
+    {
+      "id": "architect.govern",
+      "cli": {
+        "path": ["govern"],
+        "summary": "Check forbidden direct imports against declared governance rules."
+      },
+      "mcp": {
+        "name": "architect_govern",
+        "title": "Check Dependency Governance",
+        "description": "Check forbidden direct imports. Partial scans fail the check."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string" },
+                "to": { "type": "string" },
+                "reason": { "type": "string" }
+              },
+              "required": ["from", "to"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["rules"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "violations"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "violations": { "type": "array" }
+        }
+      }
+    },
+    {
+      "id": "architect.contract",
+      "cli": {
+        "path": ["contract"],
+        "summary": "Build a private contract and linked TCK from bounded synthetic JSON fixtures."
+      },
+      "mcp": {
+        "name": "architect_contract",
+        "title": "Build Private Contract and TCK",
+        "description": "Build a private contract and linked TCK from bounded synthetic JSON fixtures."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+          "symbol": { "type": "string" },
+          "source": { "type": "string" },
+          "candidate": { "type": "string" },
+          "caller": { "type": "string" },
+          "consumers": { "type": "array", "items": { "type": "string" } },
+          "boundary": { "enum": ["internal", "external"] },
+          "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+          "fixtures": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "input": { "type": "object", "minProperties": 1 },
+                "output": { "type": "object", "minProperties": 1 }
+              },
+              "required": ["input", "output"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["name", "symbol", "fixtures"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["contract", "tck"],
+        "properties": {
+          "contract": { "type": "object" },
+          "tck": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.plan",
+      "cli": {
+        "path": ["plan"],
+        "summary": "Preview a guarded kernel and optional import rewrites before applying."
+      },
+      "mcp": {
+        "name": "architect_plan",
+        "title": "Preview Migration Plan",
+        "description": "Preview a guarded kernel and optional import rewrites. Review the returned planId before applying."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+          "symbol": { "type": "string" },
+          "source": { "type": "string" },
+          "candidate": { "type": "string" },
+          "caller": { "type": "string" },
+          "consumers": { "type": "array", "items": { "type": "string" } },
+          "boundary": { "enum": ["internal", "external"] },
+          "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+          "fixtures": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "input": { "type": "object", "minProperties": 1 },
+                "output": { "type": "object", "minProperties": 1 }
+              },
+              "required": ["input", "output"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["name", "symbol", "fixtures"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["planId", "policy", "files", "changes", "dependencies", "requiresHost", "checks"],
+        "properties": {
+          "planId": { "type": "string" },
+          "policy": { "type": "object" },
+          "files": { "type": "array" },
+          "changes": { "type": "array" },
+          "dependencies": { "type": "array" },
+          "requiresHost": { "type": "boolean" },
+          "checks": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "id": "architect.apply",
+      "cli": {
+        "path": ["apply"],
+        "summary": "Write a previously reviewed spec and planId into the workspace."
+      },
+      "mcp": {
+        "name": "architect_apply",
+        "title": "Apply Reviewed Migration Plan",
+        "description": "Write a previously reviewed spec and planId in this workspace. Does not run providers."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true,
+        "idempotent": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+              "symbol": { "type": "string" },
+              "source": { "type": "string" },
+              "candidate": { "type": "string" },
+              "caller": { "type": "string" },
+              "consumers": { "type": "array", "items": { "type": "string" } },
+              "boundary": { "enum": ["internal", "external"] },
+              "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+              "fixtures": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "input": { "type": "object", "minProperties": 1 },
+                    "output": { "type": "object", "minProperties": 1 }
+                  },
+                  "required": ["input", "output"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["name", "symbol", "fixtures"],
+            "additionalProperties": false
+          },
+          "planId": { "type": "string" }
+        },
+        "required": ["spec", "planId"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "name", "action", "files"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "name": { "type": "string" },
+          "action": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "id": "architect.status",
+      "cli": {
+        "path": ["status"],
+        "summary": "Check kernel policy, active provider and managed file drift."
+      },
+      "mcp": {
+        "name": "architect_status",
+        "title": "Check Migration Status",
+        "description": "Check kernel policy, active provider and managed file drift."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "binding", "policy", "drift", "fixtureCount", "requiresHost"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "binding": { "type": "string" },
+          "policy": { "type": "object" },
+          "drift": { "type": "array", "items": { "type": "string" } },
+          "fixtureCount": { "type": "integer" },
+          "requiresHost": { "type": "boolean" }
+        }
+      }
+    },
+    {
+      "id": "architect.verify",
+      "cli": {
+        "path": ["verify"],
+        "summary": "Run trusted application code and validate the active binding against synthetic cases."
+      },
+      "mcp": {
+        "name": "architect_verify",
+        "title": "Verify Active Binding",
+        "description": "Run trusted application code and validate the active binding against synthetic cases."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "mode", "binding", "providers", "contractTest"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "mode": { "type": "string" },
+          "binding": { "type": "string" },
+          "providers": { "type": "array" },
+          "contractTest": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.compare",
+      "cli": {
+        "path": ["compare"],
+        "summary": "Execute both trusted providers on side-effect-safe synthetic fixtures."
+      },
+      "mcp": {
+        "name": "architect_compare",
+        "title": "Compare Baseline and Candidate Providers",
+        "description": "Execute both trusted providers on fixtures. Use only side-effect-safe code."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "mode", "binding", "providers", "contractTest"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "mode": { "type": "string" },
+          "binding": { "type": "string" },
+          "providers": { "type": "array" },
+          "comparison": { "type": "array" },
+          "contractTest": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.benchmark",
+      "cli": {
+        "path": ["benchmark"],
+        "summary": "Repeat trusted, side-effect-safe fixture runs and measure durations."
+      },
+      "mcp": {
+        "name": "architect_benchmark",
+        "title": "Benchmark Provider Fixtures",
+        "description": "Repeat trusted, side-effect-safe fixture runs and measure durations."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "mode", "binding", "providers", "contractTest"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "mode": { "type": "string" },
+          "binding": { "type": "string" },
+          "providers": { "type": "array" },
+          "contractTest": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.switch",
+      "cli": {
+        "path": ["switch"],
+        "summary": "Compare both providers, switch the active binding, verify and restore on failure."
+      },
+      "mcp": {
+        "name": "architect_switch",
+        "title": "Switch Active Provider Binding",
+        "description": "Compare both providers, switch the binding, test and restore if the check fails."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true,
+        "idempotent": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+          "target": { "enum": ["baseline", "candidate"] }
+        },
+        "required": ["name", "target"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "name", "action", "files"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "name": { "type": "string" },
+          "action": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } },
+          "verification": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "architect.rollback",
+      "cli": {
+        "path": ["rollback"],
+        "summary": "Reverse reviewed import edits and remove unchanged generated files."
+      },
+      "mcp": {
+        "name": "architect_rollback",
+        "title": "Rollback Reviewed Migration",
+        "description": "Reverse reviewed import edits and remove unchanged generated files. Refuses drift."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true,
+        "idempotent": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ok", "name", "action", "files"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "name": { "type": "string" },
+          "action": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  ]
+}

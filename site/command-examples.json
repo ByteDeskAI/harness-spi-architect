@@ -1,0 +1,533 @@
+{
+  "npm run setup:github": "Check that the Architect checkout uses the configured GitHub repository and verify deployment secret names without changing any settings.",
+  "node .rules/sync.mjs": "Regenerate Architect’s local harness instructions from .rules/, including the Claude import of AGENTS.md.",
+  "node scripts/architect.mts govern --root . --reviewed-source \"$REVIEWED_SHA256:lib/secrets.mjs\" --json '{\"rules\":[{\"from\":\"lib/secrets.mjs\",\"to\":\"node:net\"}]}'": "Use the operator-approved digest in REVIEWED_SHA256 to inspect imports from lib/secrets.mjs. Check for a direct dependency on node:net and report incomplete coverage.",
+  "node scripts/architect.mts analyze --root .\nnode scripts/architect.mts map --root .": {
+    "harnessPrompt": "Analyze the current checkout and map its dependencies and integration points.",
+    "steps": [
+      {
+        "harnessPrompt": "Analyze this checkout locally with Harness SPI Architect. Identify its languages, frameworks and entry points without executing application code.",
+        "command": "node scripts/architect.mts analyze --root ."
+      },
+      {
+        "harnessPrompt": "Map the current checkout’s dependencies with Harness SPI Architect. Show module import edges and potential integration points.",
+        "command": "node scripts/architect.mts map --root ."
+      }
+    ]
+  },
+  "node scripts/architect.mts analyze --root examples/quote\nnode scripts/architect.mts plan --input examples/quote/plan.json --root examples/quote": {
+    "harnessPrompt": "Analyze examples/quote and preview its plan.json migration without applying it.",
+    "steps": [
+      {
+        "harnessPrompt": "Analyze examples/quote and identify how the checkout code depends on the pricing implementation.",
+        "command": "node scripts/architect.mts analyze --root examples/quote"
+      },
+      {
+        "harnessPrompt": "Preview the migration in examples/quote/plan.json against examples/quote. Show the planned edits and plan ID without applying changes.",
+        "command": "node scripts/architect.mts plan --input examples/quote/plan.json --root examples/quote"
+      }
+    ]
+  },
+  "node scripts/architect.mts govern --root . --json '{\"rules\":[{\"from\":\"src/core/**\",\"to\":\"src/adapters/**\"}]}'": "Check this project for dependencies from src/core into src/adapters and show me the violations.",
+  "node scripts/architect.mts contract --input examples/quote/plan.json\nnode scripts/architect.mts generate --json '{\n  \"language\":\"ts\",\n  \"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\n    \"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}\n}'": {
+    "harnessPrompt": "Derive a contract from examples/quote/plan.json. Generate a TypeScript pricing example where quoting two units returns 250 cents.",
+    "steps": [
+      {
+        "harnessPrompt": "Derive the private pricing contract and its conformance tests from examples/quote/plan.json.",
+        "command": "node scripts/architect.mts contract --input examples/quote/plan.json"
+      },
+      {
+        "harnessPrompt": "Generate a TypeScript file list in memory for a pricing contract with a quote operation. Use a fixture where two units cost 250 cents. Leave the files unwritten.",
+        "command": "node scripts/architect.mts generate --json '{\n  \"language\":\"ts\",\n  \"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\n    \"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}\n}'"
+      }
+    ]
+  },
+  "claude plugin marketplace add Helms-AI/marketplace\nclaude plugin install harness-spi-architect@helms-ai": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
+  "codex plugin marketplace add https://github.com/Helms-AI/marketplace\ncodex plugin add harness-spi-architect@helms-ai": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
+  "npm ci\nnpm --prefix site ci\nnode scripts/pin-runtime.mts --check\nnpm run verify\nnpm run validate": {
+    "harnessPrompt": "Install the locked root and site dependencies, check the pinned runtime, run the full verification suite and validate the plugin root in strict mode.",
+    "steps": [
+      {
+        "harnessPrompt": "Install the locked dependencies at the root of the Harness SPI Architect checkout.",
+        "command": "npm ci"
+      },
+      {
+        "harnessPrompt": "Install the website dependencies from the lockfile in site/.",
+        "command": "npm --prefix site ci"
+      },
+      {
+        "harnessPrompt": "Verify the bundled Harness SPI runtime against its pinned source without updating the pin.",
+        "command": "node scripts/pin-runtime.mts --check"
+      },
+      {
+        "harnessPrompt": "Run Harness SPI Architect’s full verification suite, including Rulebook, deployment configuration, types, the Studio build, tests and website checks.",
+        "command": "npm run verify"
+      },
+      {
+        "harnessPrompt": "Run Claude Code’s strict plugin validator at the Architect repository root.",
+        "command": "npm run validate"
+      }
+    ]
+  },
+  "node ../plugin-site-template/scripts/sync-design.mts --check \"$PWD/site\"\nnpm --prefix site test": {
+    "harnessPrompt": "Check the website against the sibling plugin template without making changes, then run the site tests.",
+    "steps": [
+      {
+        "harnessPrompt": "Check this checkout’s site directory against the design files in the sibling plugin-site-template checkout. Leave the website unchanged.",
+        "command": "node ../plugin-site-template/scripts/sync-design.mts --check \"$PWD/site\""
+      },
+      {
+        "harnessPrompt": "Run the Harness SPI Architect website tests and report any failures.",
+        "command": "npm --prefix site test"
+      }
+    ]
+  },
+  "node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch\nnpm run check:rules": {
+    "harnessPrompt": "Refresh Architect’s plugin-full rules from the public ryanhelms/rulebook-global-hub in an isolated Rulebook home and check the generated instructions.",
+    "steps": [
+      {
+        "harnessPrompt": "Check that no local hub override is active, then use the sibling Rulebook checkout with an empty RULEBOOK_HOME to refresh the public plugin-full pack.",
+        "command": "node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch"
+      },
+      {
+        "harnessPrompt": "Check that Architect’s generated instructions match its canonical rules without changing any files.",
+        "command": "npm run check:rules"
+      }
+    ]
+  },
+  "node scripts/pin-runtime.mts --source ../harness-spi \\\n  --commit \"$(node -p 'require(\"./runtime.lock.json\").commit')\" \\\n  --catalog-commit \"$(node -p 'require(\"./runtime.lock.json\").catalog.commit')\"\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
+    "harnessPrompt": "Reproduce the two locked Harness SPI revisions from the sibling checkout. Check the runtime and catalog, then verify Architect.",
+    "steps": [
+      {
+        "harnessPrompt": "Read both commits from runtime.lock.json and pin the base runtime and three catalog files from ../harness-spi to those exact revisions.",
+        "command": "node scripts/pin-runtime.mts --source ../harness-spi \\\n  --commit \"$(node -p 'require(\"./runtime.lock.json\").commit')\" \\\n  --catalog-commit \"$(node -p 'require(\"./runtime.lock.json\").catalog.commit')\""
+      },
+      {
+        "harnessPrompt": "Verify the complete bundled runtime and catalog offline against the lock.",
+        "command": "node scripts/pin-runtime.mts --check"
+      },
+      {
+        "harnessPrompt": "Run Harness SPI Architect’s full verification suite, including Rulebook, deployment configuration, types, the Studio build, tests and website checks.",
+        "command": "npm run verify"
+      }
+    ]
+  },
+  "node scripts/pin-runtime.mts --source ../harness-spi --commit \"$(git -C ../harness-spi rev-parse HEAD)\"\nnode scripts/pin-runtime.mts --check\nnpm run verify": {
+    "harnessPrompt": "Pin the runtime to the current commit of the adjacent harness-spi checkout. Check the pin and verify this project.",
+    "steps": [
+      {
+        "harnessPrompt": "Show me the current commit in the sibling ../harness-spi checkout. After I approve, pin the Architect runtime to that exact commit.",
+        "command": "node scripts/pin-runtime.mts --source ../harness-spi --commit \"$(git -C ../harness-spi rev-parse HEAD)\""
+      },
+      {
+        "harnessPrompt": "Verify the bundled Harness SPI runtime against its pinned source without updating the pin.",
+        "command": "node scripts/pin-runtime.mts --check"
+      },
+      {
+        "harnessPrompt": "Run Harness SPI Architect’s full verification suite, including Rulebook, deployment configuration, types, the Studio build, tests and website checks.",
+        "command": "npm run verify"
+      }
+    ]
+  },
+  "cli=\"$PWD/scripts/architect.mts\"\ndemo=\"$(mktemp -d)\"\ncp -R examples/quote/. \"$demo/\"\nnode \"$cli\" analyze --root \"$demo\"\nnode \"$cli\" extract --root \"$demo\" \\\n  --json '{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}'": {
+    "harnessPrompt": "Copy examples/quote into a new temporary directory. Analyze the copy and extract a draft pricing contract for quote in legacy.mts.",
+    "steps": [
+      {
+        "harnessPrompt": "Set cli to the absolute path of scripts/architect.mts. Create a temporary directory named by $demo and copy the contents of examples/quote into it.",
+        "command": "cli=\"$PWD/scripts/architect.mts\"\ndemo=\"$(mktemp -d)\"\ncp -R examples/quote/. \"$demo/\""
+      },
+      {
+        "harnessPrompt": "Analyze the quote project in $demo with Harness SPI Architect. Identify the dependency between checkout.mts and legacy.mts.",
+        "command": "node \"$cli\" analyze --root \"$demo\""
+      },
+      {
+        "harnessPrompt": "In $demo, extract a draft pricing contract from the exported quote function in legacy.mts. Show the suggested fields for review.",
+        "command": "node \"$cli\" extract --root \"$demo\" \\\n  --json '{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}'"
+      }
+    ]
+  },
+  "node \"$cli\" plan --root \"$demo\" --input \"$demo/plan.json\" > \"$demo/preview.json\"\ncat \"$demo/preview.json\"": "Preview the plan in the temporary quote checkout. Save the result to preview.json and show it to me.",
+  "id=\"$(node -p \"require(process.argv[1]).planId\" \"$demo/preview.json\")\"\nnode \"$cli\" apply --root \"$demo\" --input \"$demo/plan.json\" --plan-id \"$id\"\ncat \"$demo/checkout.mts\"\nnode \"$cli\" spi contract lint \"$demo/.harness-spi/pricing\" --json": {
+    "harnessPrompt": "Get the plan ID from the reviewed preview, use it to apply the matching plan in the temporary directory, show checkout.mts and lint the pricing contract.",
+    "steps": [
+      {
+        "harnessPrompt": "After I approve the preview and trust the source files, read the plan ID from $demo/preview.json and apply only that matching $demo/plan.json to the temporary checkout. Stop if the plan has changed.",
+        "command": "id=\"$(node -p \"require(process.argv[1]).planId\" \"$demo/preview.json\")\"\nnode \"$cli\" apply --root \"$demo\" --input \"$demo/plan.json\" --plan-id \"$id\""
+      },
+      {
+        "harnessPrompt": "Show the contents of $demo/checkout.mts so I can review the updated import.",
+        "command": "cat \"$demo/checkout.mts\""
+      },
+      {
+        "harnessPrompt": "Use Architect’s bundled Harness SPI runtime to lint the private pricing contract in $demo/.harness-spi/pricing and return JSON.",
+        "command": "node \"$cli\" spi contract lint \"$demo/.harness-spi/pricing\" --json"
+      }
+    ]
+  },
+  "request='{\"name\":\"pricing\"}'\nnode \"$cli\" verify --root \"$demo\" --json \"$request\"\nnode \"$cli\" compare --root \"$demo\" --json \"$request\"\nnode \"$cli\" benchmark --root \"$demo\" --json \"$request\"": {
+    "harnessPrompt": "Verify the pricing integration in the sandbox, compare both implementations and benchmark them.",
+    "steps": [
+      {
+        "harnessPrompt": "Set the shell variable request to select pricing. Verify the reviewed implementation in $demo with its synthetic fixtures and report each verdict.",
+        "command": "request='{\"name\":\"pricing\"}'\nnode \"$cli\" verify --root \"$demo\" --json \"$request\""
+      },
+      {
+        "harnessPrompt": "Compare the trusted baseline and candidate pricing implementations in $demo against the same synthetic fixtures. Show any mismatches.",
+        "command": "node \"$cli\" compare --root \"$demo\" --json \"$request\""
+      },
+      {
+        "harnessPrompt": "Benchmark both trusted pricing implementations in $demo with the synthetic fixtures. Report median and 95th percentile times.",
+        "command": "node \"$cli\" benchmark --root \"$demo\" --json \"$request\""
+      }
+    ]
+  },
+  "node \"$cli\" switch --root \"$demo\" --json '{\"name\":\"pricing\",\"target\":\"candidate\"}'\nnode \"$cli\" status --root \"$demo\" --json \"$request\"\nnode --input-type=module -e 'const m = await import(process.argv[1]); console.log(await m.checkout(6))' \"$demo/checkout.mts\"\nnode \"$cli\" rollback --root \"$demo\" --json \"$request\"\ncmp \"$demo/checkout.mts\" examples/quote/checkout.mts": {
+    "harnessPrompt": "Switch pricing to the candidate in the demo. Check status and call checkout with six units. Roll back and compare checkout.mts with the original.",
+    "steps": [
+      {
+        "harnessPrompt": "After I approve the comparison, switch pricing in $demo to the candidate provider. Report whether the port passes its post-switch checks.",
+        "command": "node \"$cli\" switch --root \"$demo\" --json '{\"name\":\"pricing\",\"target\":\"candidate\"}'"
+      },
+      {
+        "harnessPrompt": "Show the current provider and migration status for pricing in the temporary checkout at $demo.",
+        "command": "node \"$cli\" status --root \"$demo\" --json \"$request\""
+      },
+      {
+        "harnessPrompt": "Load the reviewed checkout.mts module from $demo and print the result of calling checkout with six units.",
+        "command": "node --input-type=module -e 'const m = await import(process.argv[1]); console.log(await m.checkout(6))' \"$demo/checkout.mts\""
+      },
+      {
+        "harnessPrompt": "After I confirm, roll back the pricing migration in $demo. Restore the original import and stop if there are unexpected edits.",
+        "command": "node \"$cli\" rollback --root \"$demo\" --json \"$request\""
+      },
+      {
+        "harnessPrompt": "Compare $demo/checkout.mts byte for byte with examples/quote/checkout.mts and tell me whether the original file was restored.",
+        "command": "cmp \"$demo/checkout.mts\" examples/quote/checkout.mts"
+      }
+    ]
+  },
+  "node scripts/architect.mts portfolio --root /work/services --json '{\"projects\":[\"checkout\",\"pricing\",\"inventory\"]}'": "Compare the checkout, pricing and inventory projects under /work/services with Architect.",
+  "node scripts/architect.mts <command> --root <directory>": "Help me choose an Architect action and run it against the directory I specify.",
+  "node scripts/architect.mts spi --help": "Show me the commands supported by Architect’s embedded SPI runtime.",
+  "npm run build:studio": "Build the local Studio interface.",
+  "analyze": {
+    "harnessPrompt": "Use Architect to inspect this workspace for dependencies, cycles and declared capabilities. Rank contract candidates without executing the code.",
+    "command": "node scripts/architect.mts analyze --root .",
+    "mcp": "{\"name\":\"architect_analyze\",\"arguments\":{}}"
+  },
+  "architect_analyze": {
+    "harnessPrompt": "Use Architect to inspect this workspace for dependencies, cycles and declared capabilities. Rank contract candidates without executing the code.",
+    "command": "node scripts/architect.mts analyze --root .",
+    "mcp": "{\"name\":\"architect_analyze\",\"arguments\":{}}"
+  },
+  "extract": {
+    "harnessPrompt": "In my disposable quote example, infer a private pricing contract from the quote export in legacy.mts. Flag placeholder examples for review.",
+    "command": "node scripts/architect.mts extract --root \"$demo\" --json '{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}'",
+    "mcp": "{\"name\":\"architect_extract\",\"arguments\":{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}}"
+  },
+  "architect_extract": {
+    "harnessPrompt": "In my disposable quote example, infer a private pricing contract from the quote export in legacy.mts. Flag placeholder examples for review.",
+    "command": "node scripts/architect.mts extract --root \"$demo\" --json '{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}'",
+    "mcp": "{\"name\":\"architect_extract\",\"arguments\":{\"name\":\"pricing\",\"source\":\"legacy.mts\",\"symbol\":\"quote\"}}"
+  },
+  "generate": {
+    "harnessPrompt": "Generate a TypeScript SDK in memory for pricing.quote. Use a fixture where two units cost 250 cents. Show the generated files for review.",
+    "command": "node scripts/architect.mts generate --root . --json '{\"language\":\"ts\",\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}}'",
+    "mcp": "{\"name\":\"architect_generate\",\"arguments\":{\"language\":\"ts\",\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}}}"
+  },
+  "architect_generate": {
+    "harnessPrompt": "Generate a TypeScript SDK in memory for pricing.quote. Use a fixture where two units cost 250 cents. Show the generated files for review.",
+    "command": "node scripts/architect.mts generate --root . --json '{\"language\":\"ts\",\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}}'",
+    "mcp": "{\"name\":\"architect_generate\",\"arguments\":{\"language\":\"ts\",\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}}]}}}"
+  },
+  "portfolio": {
+    "harnessPrompt": "Compare the contracts declared by the checkout, pricing and inventory projects directly under /work/services. Report compatibility gaps.",
+    "command": "node scripts/architect.mts portfolio --root /work/services --json '{\"projects\":[\"checkout\",\"pricing\",\"inventory\"]}'",
+    "mcp": "{\"name\":\"architect_portfolio\",\"arguments\":{\"projects\":[\"checkout\",\"pricing\",\"inventory\"]}}"
+  },
+  "architect_portfolio": {
+    "harnessPrompt": "Compare the contracts declared by the checkout, pricing and inventory projects directly under /work/services. Report compatibility gaps.",
+    "command": "node scripts/architect.mts portfolio --root /work/services --json '{\"projects\":[\"checkout\",\"pricing\",\"inventory\"]}'",
+    "mcp": "{\"name\":\"architect_portfolio\",\"arguments\":{\"projects\":[\"checkout\",\"pricing\",\"inventory\"]}}"
+  },
+  "map": {
+    "harnessPrompt": "Draw Mermaid dependency and context diagrams for this workspace. Include unresolved imports and any scan warnings.",
+    "command": "node scripts/architect.mts map --root .",
+    "mcp": "{\"name\":\"architect_map\",\"arguments\":{}}"
+  },
+  "architect_map": {
+    "harnessPrompt": "Draw Mermaid dependency and context diagrams for this workspace. Include unresolved imports and any scan warnings.",
+    "command": "node scripts/architect.mts map --root .",
+    "mcp": "{\"name\":\"architect_map\",\"arguments\":{}}"
+  },
+  "assess": {
+    "harnessPrompt": "Rank opportunities for contracts in this workspace. Explain the evidence for each recommendation and flag gaps in scan coverage.",
+    "command": "node scripts/architect.mts assess --root .",
+    "mcp": "{\"name\":\"architect_assess\",\"arguments\":{}}"
+  },
+  "architect_assess": {
+    "harnessPrompt": "Rank opportunities for contracts in this workspace. Explain the evidence for each recommendation and flag gaps in scan coverage.",
+    "command": "node scripts/architect.mts assess --root .",
+    "mcp": "{\"name\":\"architect_assess\",\"arguments\":{}}"
+  },
+  "design": {
+    "harnessPrompt": "Compare an internal provider with an isolated provider for this workspace. Show the dependencies, trust boundaries and controls each option needs.",
+    "command": "node scripts/architect.mts design --root .",
+    "mcp": "{\"name\":\"architect_design\",\"arguments\":{}}"
+  },
+  "architect_design": {
+    "harnessPrompt": "Compare an internal provider with an isolated provider for this workspace. Show the dependencies, trust boundaries and controls each option needs.",
+    "command": "node scripts/architect.mts design --root .",
+    "mcp": "{\"name\":\"architect_design\",\"arguments\":{}}"
+  },
+  "catalog": {
+    "harnessPrompt": "List the pinned Harness SPI contracts, versions and operations available offline.",
+    "command": "node scripts/architect.mts catalog --root .",
+    "mcp": "{\"name\":\"architect_catalog\",\"arguments\":{}}"
+  },
+  "architect_catalog": {
+    "harnessPrompt": "List the pinned Harness SPI contracts, versions and operations available offline.",
+    "command": "node scripts/architect.mts catalog --root .",
+    "mcp": "{\"name\":\"architect_catalog\",\"arguments\":{}}"
+  },
+  "studio": {
+    "harnessPrompt": "Open this workspace’s interactive dependency map in Architect Studio. If the host only supports text, return the analysis as JSON.",
+    "command": "node scripts/architect.mts studio --root .",
+    "mcp": "{\"name\":\"architect_studio\",\"arguments\":{}}"
+  },
+  "architect_studio": {
+    "harnessPrompt": "Open this workspace’s interactive dependency map in Architect Studio. If the host only supports text, return the analysis as JSON.",
+    "command": "node scripts/architect.mts studio --root .",
+    "mcp": "{\"name\":\"architect_studio\",\"arguments\":{}}"
+  },
+  "document": {
+    "harnessPrompt": "Save an offline architecture report for this workspace in .harness-spi/report.html. Stop if the file already exists.",
+    "command": "node scripts/architect.mts document --root .",
+    "mcp": "{\"name\":\"architect_document\",\"arguments\":{}}"
+  },
+  "architect_document": {
+    "harnessPrompt": "Save an offline architecture report for this workspace in .harness-spi/report.html. Stop if the file already exists.",
+    "command": "node scripts/architect.mts document --root .",
+    "mcp": "{\"name\":\"architect_document\",\"arguments\":{}}"
+  },
+  "govern": {
+    "harnessPrompt": "Check whether anything under src/core imports directly from src/adapters. Report violations and fail the check if the scan is incomplete.",
+    "command": "node scripts/architect.mts govern --root . --json '{\"rules\":[{\"from\":\"src/core/**\",\"to\":\"src/adapters/**\"}]}'",
+    "mcp": "{\"name\":\"architect_govern\",\"arguments\":{\"rules\":[{\"from\":\"src/core/**\",\"to\":\"src/adapters/**\"}]}}"
+  },
+  "architect_govern": {
+    "harnessPrompt": "Check whether anything under src/core imports directly from src/adapters. Report violations and fail the check if the scan is incomplete.",
+    "command": "node scripts/architect.mts govern --root . --json '{\"rules\":[{\"from\":\"src/core/**\",\"to\":\"src/adapters/**\"}]}'",
+    "mcp": "{\"name\":\"architect_govern\",\"arguments\":{\"rules\":[{\"from\":\"src/core/**\",\"to\":\"src/adapters/**\"}]}}"
+  },
+  "contract": {
+    "harnessPrompt": "Build a private pricing contract and conformance tests from plan.json in my disposable quote example. Use the quote fixtures for zero, two and six units.",
+    "command": "node scripts/architect.mts contract --root \"$demo\" --input \"$demo/plan.json\"",
+    "mcp": "{\"name\":\"architect_contract\",\"arguments\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]}}"
+  },
+  "architect_contract": {
+    "harnessPrompt": "Build a private pricing contract and conformance tests from plan.json in my disposable quote example. Use the quote fixtures for zero, two and six units.",
+    "command": "node scripts/architect.mts contract --root \"$demo\" --input \"$demo/plan.json\"",
+    "mcp": "{\"name\":\"architect_contract\",\"arguments\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]}}"
+  },
+  "plan": {
+    "harnessPrompt": "In my disposable quote example, preview the pricing migration from plan.json. Show the guarded port, the import change in checkout.mts and the plan ID. Leave the files unchanged.",
+    "command": "node scripts/architect.mts plan --root \"$demo\" --input \"$demo/plan.json\"",
+    "mcp": "{\"name\":\"architect_plan\",\"arguments\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]}}"
+  },
+  "architect_plan": {
+    "harnessPrompt": "In my disposable quote example, preview the pricing migration from plan.json. Show the guarded port, the import change in checkout.mts and the plan ID. Leave the files unchanged.",
+    "command": "node scripts/architect.mts plan --root \"$demo\" --input \"$demo/plan.json\"",
+    "mcp": "{\"name\":\"architect_plan\",\"arguments\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]}}"
+  },
+  "apply": {
+    "harnessPrompt": "Only after I approve the pricing preview, apply the unchanged plan.json to the same disposable quote workspace using its reviewed plan ID. Stop on a stale plan and leave providers unexecuted.",
+    "command": "node scripts/architect.mts apply --root \"$demo\" --input \"$demo/plan.json\" --plan-id \"${REVIEWED_PLAN_ID:?Review and approve the plan before setting REVIEWED_PLAN_ID}\"",
+    "mcp": "{\"name\":\"architect_apply\",\"arguments\":{\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]},\"planId\":\"<reviewed-plan-id>\"}}"
+  },
+  "architect_apply": {
+    "harnessPrompt": "Only after I approve the pricing preview, apply the unchanged plan.json to the same disposable quote workspace using its reviewed plan ID. Stop on a stale plan and leave providers unexecuted.",
+    "command": "node scripts/architect.mts apply --root \"$demo\" --input \"$demo/plan.json\" --plan-id \"${REVIEWED_PLAN_ID:?Review and approve the plan before setting REVIEWED_PLAN_ID}\"",
+    "mcp": "{\"name\":\"architect_apply\",\"arguments\":{\"spec\":{\"name\":\"pricing\",\"symbol\":\"quote\",\"source\":\"legacy.mts\",\"candidate\":\"replacement.mts\",\"consumers\":[\"checkout.mts\"],\"fixtures\":[{\"input\":{\"units\":2},\"output\":{\"cents\":250}},{\"input\":{\"units\":0},\"output\":{\"cents\":0}},{\"input\":{\"units\":6},\"output\":{\"cents\":750}}]},\"planId\":\"<reviewed-plan-id>\"}}"
+  },
+  "status": {
+    "harnessPrompt": "Show the active pricing provider, kernel policy and any drift in managed files in my disposable quote workspace.",
+    "command": "node scripts/architect.mts status --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_status\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "architect_status": {
+    "harnessPrompt": "Show the active pricing provider, kernel policy and any drift in managed files in my disposable quote workspace.",
+    "command": "node scripts/architect.mts status --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_status\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "verify": {
+    "harnessPrompt": "In my disposable quote workspace, run the trusted active pricing binding against the synthetic fixtures. Report failures by case.",
+    "command": "node scripts/architect.mts verify --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_verify\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "architect_verify": {
+    "harnessPrompt": "In my disposable quote workspace, run the trusted active pricing binding against the synthetic fixtures. Report failures by case.",
+    "command": "node scripts/architect.mts verify --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_verify\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "compare": {
+    "harnessPrompt": "In my disposable quote workspace, compare the trusted baseline and candidate pricing providers on the synthetic fixtures. Proceed only if both are safe to run without external effects.",
+    "command": "node scripts/architect.mts compare --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_compare\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "architect_compare": {
+    "harnessPrompt": "In my disposable quote workspace, compare the trusted baseline and candidate pricing providers on the synthetic fixtures. Proceed only if both are safe to run without external effects.",
+    "command": "node scripts/architect.mts compare --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_compare\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "benchmark": {
+    "harnessPrompt": "In my disposable quote workspace, time repeated synthetic pricing tests on both trusted providers. Only use code safe to run repeatedly and report the median and 95th percentile.",
+    "command": "node scripts/architect.mts benchmark --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_benchmark\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "architect_benchmark": {
+    "harnessPrompt": "In my disposable quote workspace, time repeated synthetic pricing tests on both trusted providers. Only use code safe to run repeatedly and report the median and 95th percentile.",
+    "command": "node scripts/architect.mts benchmark --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_benchmark\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "switch": {
+    "harnessPrompt": "After I approve the change in my disposable quote workspace, compare the trusted, side-effect-safe pricing providers. Switch to the candidate if checks pass, retest the binding and restore it if the test fails.",
+    "command": "node scripts/architect.mts switch --root \"$demo\" --json '{\"name\":\"pricing\",\"target\":\"candidate\"}'",
+    "mcp": "{\"name\":\"architect_switch\",\"arguments\":{\"name\":\"pricing\",\"target\":\"candidate\"}}"
+  },
+  "architect_switch": {
+    "harnessPrompt": "After I approve the change in my disposable quote workspace, compare the trusted, side-effect-safe pricing providers. Switch to the candidate if checks pass, retest the binding and restore it if the test fails.",
+    "command": "node scripts/architect.mts switch --root \"$demo\" --json '{\"name\":\"pricing\",\"target\":\"candidate\"}'",
+    "mcp": "{\"name\":\"architect_switch\",\"arguments\":{\"name\":\"pricing\",\"target\":\"candidate\"}}"
+  },
+  "rollback": {
+    "harnessPrompt": "After I confirm the rollback in my disposable quote workspace, restore the original checkout.mts import and remove unchanged generated pricing files. Stop on unexpected edits.",
+    "command": "node scripts/architect.mts rollback --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_rollback\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "architect_rollback": {
+    "harnessPrompt": "After I confirm the rollback in my disposable quote workspace, restore the original checkout.mts import and remove unchanged generated pricing files. Stop on unexpected edits.",
+    "command": "node scripts/architect.mts rollback --root \"$demo\" --json '{\"name\":\"pricing\"}'",
+    "mcp": "{\"name\":\"architect_rollback\",\"arguments\":{\"name\":\"pricing\"}}"
+  },
+  "/plugins": "Open the plugin manager in this harness so I can review and enable installed plugins.",
+  "spi_bind": {
+    "harnessPrompt": "Pin voice-profile@0.1 to executive-bluf in the current workspace only.",
+    "command": "node scripts/architect.mts spi bind voice-profile@0.1 executive-bluf --scope workspace --workspace .",
+    "mcp": "{\"name\":\"spi_bind\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"provider\":\"executive-bluf\",\"scope\":\"workspace\",\"workspace\":\".\"}}"
+  },
+  "spi_codegen": {
+    "harnessPrompt": "Generate a TypeScript SDK and tests for voice-profile@0.1 in a fresh voice-sdk directory. Ask before replacing files.",
+    "command": "node scripts/architect.mts spi codegen voice-profile@0.1 --lang ts --out voice-sdk",
+    "mcp": "{\"name\":\"spi_codegen\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"lang\":\"ts\",\"out\":\"voice-sdk\"}}"
+  },
+  "spi_compare_providers": {
+    "harnessPrompt": "In the trusted voice demo, compare iso-24495-plain-english and executive-bluf on “Prior to deployment, utilize the verification script.” Show each rewrite and validation result. Keep the binding unchanged.",
+    "command": "node scripts/architect.mts spi compare voice-profile@0.1 transform-text --providers iso-24495-plain-english,executive-bluf --params '{\"text\":\"Prior to deployment, utilize the verification script.\"}'",
+    "mcp": "{\"name\":\"spi_compare_providers\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"op\":\"transform-text\",\"providers\":[\"iso-24495-plain-english\",\"executive-bluf\"],\"params\":{\"text\":\"Prior to deployment, utilize the verification script.\"}}}"
+  },
+  "spi_construct_plan": {
+    "harnessPrompt": "Preview a plan for a TypeScript consumer of voice-profile@0.1. Show the proposed files without writing them.",
+    "command": "node scripts/architect.mts spi construct plan --contract voice-profile@0.1 --role consumer --lang ts",
+    "mcp": "{\"name\":\"spi_construct_plan\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"role\":\"consumer\",\"lang\":\"ts\"}}"
+  },
+  "spi_contract_diff": {
+    "harnessPrompt": "Compare baseline.json with draft/@example__voice-draft@1/contract.json. Identify breaking changes and the required version bump.",
+    "command": "node scripts/architect.mts spi contract diff baseline.json draft/@example__voice-draft@1/contract.json",
+    "mcp": "{\"name\":\"spi_contract_diff\",\"arguments\":{\"old_path\":\"baseline.json\",\"new_path\":\"draft/@example__voice-draft@1/contract.json\"}}"
+  },
+  "spi_contract_init": {
+    "harnessPrompt": "Scaffold the singleton contract @example/voice-draft@1 with a README and conformance tests under draft.",
+    "command": "node scripts/architect.mts spi contract init @example/voice-draft@1 --cardinality singleton --dir draft",
+    "mcp": "{\"name\":\"spi_contract_init\",\"arguments\":{\"contract\":\"@example/voice-draft@1\",\"cardinality\":\"singleton\",\"dir\":\"draft\"}}"
+  },
+  "spi_contract_publish": {
+    "harnessPrompt": "After I approve the destination and reviewed files, validate and publish the revision in draft/@example__voice-draft@1. Use the credential from HARNESS_SPI_TOKEN and keep it private. Use the approved registry in place of registry.example.invalid.",
+    "command": "node scripts/architect.mts spi contract publish draft/@example__voice-draft@1 --registry https://registry.example.invalid --token-env HARNESS_SPI_TOKEN",
+    "mcp": "{\"name\":\"spi_contract_publish\",\"arguments\":{\"dir\":\"draft/@example__voice-draft@1\",\"registry\":\"https://registry.example.invalid\",\"token_env\":\"HARNESS_SPI_TOKEN\"}}"
+  },
+  "spi_contract_resolve": {
+    "harnessPrompt": "Resolve revision 0.1.0 of voice-profile@0.1. Show where the contract and conformance suite come from.",
+    "command": "node scripts/architect.mts spi contract resolve voice-profile@0.1 --version 0.1.0",
+    "mcp": "{\"name\":\"spi_contract_resolve\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"version\":\"0.1.0\"}}"
+  },
+  "spi_doctor": {
+    "harnessPrompt": "Inspect local Harness SPI registrations, permissions and cache health. Leave stale registrations in place.",
+    "command": "node scripts/architect.mts spi doctor",
+    "mcp": "{\"name\":\"spi_doctor\",\"arguments\":{}}"
+  },
+  "spi_explain": {
+    "harnessPrompt": "Explain which local provider wins for voice-profile@0.1 and why each other candidate was skipped.",
+    "command": "node scripts/architect.mts spi explain voice-profile@0.1",
+    "mcp": "{\"name\":\"spi_explain\",\"arguments\":{\"contract\":\"voice-profile@0.1\"}}"
+  },
+  "spi_federate_sync": {
+    "harnessPrompt": "Request a fresh index of the registered example.org catalog. Use the approved registry in place of registry.example.invalid.",
+    "command": "node scripts/architect.mts spi federate sync example.org --registry https://registry.example.invalid --token-env HARNESS_SPI_TOKEN",
+    "mcp": "{\"name\":\"spi_federate_sync\",\"arguments\":{\"domain\":\"example.org\",\"registry\":\"https://registry.example.invalid\",\"token_env\":\"HARNESS_SPI_TOKEN\"}}"
+  },
+  "spi_feed": {
+    "harnessPrompt": "Show recent changes from the hosted Harness SPI registry feed.",
+    "command": "node scripts/architect.mts spi feed --registry https://harness-spi.helms.ai",
+    "mcp": "{\"name\":\"spi_feed\",\"arguments\":{\"registry\":\"https://harness-spi.helms.ai\"}}"
+  },
+  "spi_invoke": {
+    "harnessPrompt": "Call transform-text on voice-profile@0.1 with the inline mock. Send “Use this.” and return just that transformed text in the mock response. Show which required fields fail validation.",
+    "command": "node scripts/architect.mts spi invoke voice-profile@0.1 transform-text --provider inline-mock --params '{\"text\":\"Use this.\"}' --mock-json '{\"transformedText\":\"Use this.\"}'",
+    "mcp": "{\"name\":\"spi_invoke\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"op\":\"transform-text\",\"provider\":\"inline-mock\",\"params\":{\"text\":\"Use this.\"},\"mock_result\":{\"transformedText\":\"Use this.\"}}}"
+  },
+  "spi_lock_generate": {
+    "harnessPrompt": "Write this workspace’s lockfile for voice-profile revision 0.1.0. Include the contract and available test suite hashes.",
+    "command": "node scripts/architect.mts spi lock generate --contracts voice-profile@0.1.0 --workspace .",
+    "mcp": "{\"name\":\"spi_lock_generate\",\"arguments\":{\"contracts\":[\"voice-profile@0.1.0\"],\"workspace\":\".\"}}"
+  },
+  "spi_lock_verify": {
+    "harnessPrompt": "Verify this workspace’s lockfile against the resolved contract and test suite bytes. Report missing or mismatched entries.",
+    "command": "node scripts/architect.mts spi lock verify --workspace .",
+    "mcp": "{\"name\":\"spi_lock_verify\",\"arguments\":{\"workspace\":\".\"}}"
+  },
+  "spi_patterns_list": {
+    "harnessPrompt": "List the integration patterns supported by Harness SPI.",
+    "command": "node scripts/architect.mts spi patterns list",
+    "mcp": "{\"name\":\"spi_patterns_list\",\"arguments\":{}}"
+  },
+  "spi_plugin_sync": {
+    "harnessPrompt": "Preview which runnable providers this checkout’s capabilities manifest would register. Leave the registrations unchanged.",
+    "command": "node scripts/architect.mts spi providers sync-plugin . --dry-run",
+    "mcp": "{\"name\":\"spi_plugin_sync\",\"arguments\":{\"dir\":\".\",\"dry_run\":true}}"
+  },
+  "spi_providers_list": {
+    "harnessPrompt": "List local providers registered for voice-profile@0.1. Include their transport, permissions and health.",
+    "command": "node scripts/architect.mts spi providers list voice-profile@0.1",
+    "mcp": "{\"name\":\"spi_providers_list\",\"arguments\":{\"contract\":\"voice-profile@0.1\"}}"
+  },
+  "spi_registry_build": {
+    "harnessPrompt": "Build the static registry from sample-registry into sample-registry/dist. Leave it local.",
+    "command": "node scripts/architect.mts spi registry build sample-registry --out sample-registry/dist",
+    "mcp": "{\"name\":\"spi_registry_build\",\"arguments\":{\"dir\":\"sample-registry\",\"out\":\"sample-registry/dist\"}}"
+  },
+  "spi_schemas_get": {
+    "harnessPrompt": "Show the wire-envelope schema so I can check the structure of an SPI message.",
+    "command": "node scripts/architect.mts spi schemas get wire-envelope",
+    "mcp": "{\"name\":\"spi_schemas_get\",\"arguments\":{\"id\":\"wire-envelope\"}}"
+  },
+  "spi_search": {
+    "harnessPrompt": "Find up to three contracts matching “voice” in my Harness SPI catalog.",
+    "command": "node scripts/architect.mts spi search voice --kind contract --limit 3",
+    "mcp": "{\"name\":\"spi_search\",\"arguments\":{\"q\":\"voice\",\"kind\":\"contract\",\"limit\":3}}"
+  },
+  "spi_semver_check": {
+    "harnessPrompt": "Check whether 0.1.0 satisfies ^0.1.0 and matches the voice-profile@0.1 channel. Report each decision separately.",
+    "command": "node scripts/architect.mts spi semver check 0.1.0 '^0.1.0' --channel voice-profile@0.1",
+    "mcp": "{\"name\":\"spi_semver_check\",\"arguments\":{\"version\":\"0.1.0\",\"range\":\"^0.1.0\",\"channel\":\"voice-profile@0.1\"}}"
+  },
+  "spi_tck_verify": {
+    "harnessPrompt": "Run the voice-profile@0.1 conformance suite against the trusted executive-bluf demo provider. Report the actual suite revision and failed or skipped checks.",
+    "command": "node scripts/architect.mts spi verify voice-profile@0.1 executive-bluf",
+    "mcp": "{\"name\":\"spi_tck_verify\",\"arguments\":{\"contract\":\"voice-profile@0.1\",\"provider\":\"executive-bluf\"}}"
+  },
+  "spi": {
+    "harnessPrompt": "List the commands supported by the version of Harness SPI bundled with Architect.",
+    "command": "node scripts/architect.mts spi --help"
+  }
+}

@@ -87,10 +87,10 @@ test('cycles and operational signals outrank a widely shared pure helper and tes
   assert.match(report.diagrams.dependencies, /"b.js"/u);
 });
 
-test('invalid declarations fail closed and unsupported assets stay distinct from missing source', t => {
+test('invalid declarations fail closed and unsupported declarations stay distinct from missing source', t => {
   const { root, write } = project(t);
   write('capabilities.json', '{"provides":[{"contract":"invalid raw value"}]}');
-  write('app.ts', 'import "./app.css";\nimport "./credentials";\nimport "./missing";');
+  write('app.ts', 'import "./types.d.ts";\nimport "./credentials";\nimport "./missing";');
   const result = analyze(root);
   assert.equal(result.declarations, null);
   assert.deepEqual(result.unresolved, { excluded: 1, unsupported: 1, missing: 1 });

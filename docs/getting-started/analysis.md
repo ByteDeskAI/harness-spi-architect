@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-12T20:36:00Z"
-stale_after: "2027-06-12T20:36:00Z"
+  at: "2026-12-13T01:58:00Z"
+stale_after: "2027-06-13T01:58:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -59,7 +59,7 @@ For JavaScript and TypeScript self references, Architect uses the nearest `packa
 
 Starting in 0.3.1, Architect also marks simple inline TypeScript type aliases and generic arguments such as `loader<typeof import("./module")>()` as type-only. The expression `const value = typeof import("./module")` still loads the module. Check nested types and multiline expressions manually.
 
-The scanner strips the recognized asset flags `?url`, `?url&inline`, `?url&no-inline` and `?raw` from literal text, image, web font, CSS and JSON imports. Use the path without the query in a governance rule. Other query strings are omitted. External assets remain package references. Relative assets outside the source inventory appear as unsupported or excluded. The scanner does not read those assets.
+The scanner strips the recognized asset flags `?url`, `?url&inline`, `?url&no-inline` and `?raw` from literal text, image, web font, CSS and JSON imports. Use the path without the query in a governance rule. Other query strings are omitted. External assets remain package references. For a relative asset, Architect checks the exact file path and marks the local edge `targetOnly: "asset"`. A missing `theme.css` cannot resolve to `theme.css.ts`. Assets do not enter the source graph. Package and capability manifests retain their separate, bounded metadata checks.
 
 Framework detection includes React and Preact. Integration evidence includes scoped NATS imports, browser event streams, WebSockets and language-specific filesystem operations. A generic JavaScript method named `open` cannot establish file access.
 
@@ -88,6 +88,8 @@ Nested modules have their own scope. Imports outside the enclosing module, inclu
 This static scan does not run Go, evaluate build constraints, follow `replace` directives or interpret `go.work`. Without an enclosing `go.mod` in the scan, Go imports are reported by name.
 
 ## Choose the first contract
+
+For Go consumers, look for a contract lookup and its individual operations in `contractSites`. Architect recognizes a local plan created by `ResolveCandidates` or by a `ResolutionPlan` literal whose first field is `Contract`. A following `invokeResolved` call must use that plan and name a literal operation declared by the contract. The scanner deliberately skips ambiguous assignments and indirect calls. Verify the selected provider with a runtime test.
 
 Inspect the root `capabilities.json` declarations first. The `analyze`, `assess` and `design` reports show the declared offers and demands, with line numbers. The highest-ranked suggestions appear in Studio. Scores order the review. They cannot establish safety, conformance or runtime availability.
 
@@ -136,7 +138,11 @@ The scanner recognizes common literal imports in JavaScript, TypeScript, Python,
 
 The scanner skips symlinks, multiply linked files, common build and dependency directories, `.harness-spi`, binary files and common secret filenames. It reads a restricted set of path patterns from nested `.gitignore`, `.ignore` and `.harness-spiignore` files. Use simple globs and negation. Unsupported or unreadable rules cause the affected subtree to be skipped with a warning. Explicitly exclude sensitive source directories. Filename checks cannot identify every secret.
 
-The `unresolved` counts group imports by `resolutionReason`. An `excluded` path matches a protected filename or directory. An `unsupported` target can be an asset such as CSS or JSON, a type declaration or an unsupported package export. A `missing` target has no match in the admitted inventory and may be ignored. Exclusions, missing source, unsupported package exports and unreadable manifests flag incomplete coverage. Plain asset references alone do not prevent a passing source governance check.
+The `targetOnly` totals count import sites. Studio lists these matches under dependency review. A protected local edge confirms a destination from filesystem metadata. Architect can check explicit relative JavaScript and TypeScript filenames, a direct child of a vendor directory and same-module Go packages in directories named for secrets or credentials. A Go package requires a regular, singly linked, non-test Go file. A nested module or an ignore file inside such a directory prevents the match.
+
+By default, Architect leaves protected files unopened. You can enforce a direct rule against a normalized destination, including the full Go import name. An import to a protected file with no reviewed source keeps `truncated` true because dependencies leaving that file are unknown. Path-only destinations do not count as analyzed source files or earn contract recommendations. Verified assets alone do not block a passing gate.
+
+The `unresolved` counts group unverified imports by `resolutionReason`. An `excluded` path matches a protected name with no eligible match. An `unsupported` target can be a type declaration or an unsupported package export. A `missing` target has no match in the admitted inventory and may be ignored. Check exclusions, missing files, unsupported package exports and unreadable manifests before relying on the graph.
 
 | Scan limit | Maximum |
 | --- | --- |
@@ -149,3 +155,19 @@ The `unresolved` counts group imports by `resolutionReason`. An `excluded` path 
 | Source references | 10,000 |
 
 If a limit affects the result, inspect the warnings and run again with a narrower root. Adjust path rules to match that root. See the [overview](overview.md) for the rest of the migration workflow.
+
+## Review protected source imports
+
+For a relative JavaScript import, approve the actual source path. If `./check-secrets.mjs` refers to `check-secrets.mts`, approve the `.mts` file. Architect also maps `.cjs` to `.cts`, `.js` to `.ts` and `.jsx` to `.tsx`. An existing JavaScript target takes precedence and requires its own approval if protected.
+
+A file such as `lib/secrets.mjs` may contain application code for handling credentials. Check that the file holds source code safe to analyze. Obtain its SHA-256 digest from a trusted, reviewed revision. Pass that digest and the exact path relative to the workspace root using `--reviewed-source`. Repeat the flag for each approved file, including every eligible Go file in a protected package and its tests. Keep the approved values outside the scanned repository.
+
+For example, set `REVIEWED_SHA256` to the approved lowercase hexadecimal digest of `lib/secrets.mjs` before running the following check. This rule detects a direct dependency from that file on `node:net`.
+
+```sh
+node scripts/architect.mts govern --root . --reviewed-source "$REVIEWED_SHA256:lib/secrets.mjs" --json '{"rules":[{"from":"lib/secrets.mjs","to":"node:net"}]}'
+```
+
+Architect accepts up to 64 distinct pins. Eligible files are Go, JavaScript or TypeScript sources with secret, credential or token names, or direct children of a secrets or credentials directory. Direct JavaScript and TypeScript files in a vendor directory are also eligible. Hidden files, key material, environment files, links, ignored files, nested manifests and ordinary scan limits still restrict access. The scanner checks the exact bytes before parsing imports. It collects no call-site or contract details from reviewed implementations.
+
+Use `reviewedSources` to confirm the accepted paths. In Studio, open **Review** to browse those files. A stale digest, missing file, incomplete Go package or remaining protected destination keeps the scan incomplete. Review changed code before replacing a digest. A clear result covers the supported static imports in this scan. Dynamic names, generated code and runtime behavior still require separate checks.

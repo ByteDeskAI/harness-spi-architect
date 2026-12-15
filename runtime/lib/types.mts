@@ -629,6 +629,22 @@ export interface ExplainWinner {
   readonly stage: string;
 }
 
+export type LockfileEnforcementMode = 'off' | 'warn' | 'strict';
+
+export interface LockfileViolation {
+  readonly contract: string;
+  readonly providerId?: string;
+  readonly reason:
+    | 'missing-lockfile'
+    | 'invalid-lockfile'
+    | 'unlocked-contract'
+    | 'lockfile-version-mismatch'
+    | 'lockfile-provider-version-mismatch'
+    | 'lockfile-entrypoint-missing'
+    | 'lockfile-entrypoint-mismatch';
+  readonly detail: string;
+}
+
 export interface ExplainReport {
   readonly ok: true;
   readonly contract: string;
@@ -640,6 +656,8 @@ export interface ExplainReport {
   readonly directive: string;
   readonly winners: ExplainWinner[];
   readonly candidates: ResolutionCandidateTrace[];
+  readonly lockfileMode?: LockfileEnforcementMode;
+  readonly lockfileWarnings?: readonly LockfileViolation[];
 }
 
 export interface TransportInvokeResult<TResult = unknown> {
@@ -838,6 +856,14 @@ export interface TckAssertion {
   readonly exists?: boolean;
   readonly type?: 'array' | 'object' | 'boolean' | 'string' | 'number' | 'integer' | 'null';
   readonly enum?: readonly unknown[];
+  readonly equals?: unknown;
+  readonly pattern?: string;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
 }
 
 export interface TckFixture {
@@ -860,6 +886,7 @@ export interface TckNegativeCheckSpec {
   readonly optional?: boolean;
   readonly params?: Record<string, unknown>;
   readonly expectErrorCode: SpiErrorCode | (string & {});
+  readonly expectRetryable?: boolean;
 }
 
 export interface TckCompositionCheckSpec {
@@ -879,6 +906,7 @@ export interface TckCheckSpec {
   readonly params?: Record<string, unknown>;
   readonly expectOk: boolean;
   readonly expectErrorCode?: SpiErrorCode | (string & {});
+  readonly expectRetryable?: boolean;
   readonly assertions?: readonly TckAssertion[];
   readonly validateOutputSchema?: boolean;
   readonly repeat?: number;
@@ -1027,6 +1055,11 @@ export interface RegistryProviderEntry {
   readonly updatedAt?: string;
 }
 
+export interface RegistryLockProviderEntry {
+  readonly contractVersion?: string;
+  readonly entrypointSha256?: string;
+}
+
 export interface RegistryLockEntry {
   readonly contract: string;
   readonly resolvedVersion: string | null;
@@ -1034,6 +1067,7 @@ export interface RegistryLockEntry {
   readonly contractSha256: string;
   readonly tckUrl: string | null;
   readonly tckSha256: string | null;
+  readonly providers?: Readonly<Record<string, RegistryLockProviderEntry>>;
 }
 
 export interface RegistryLockfile {
@@ -1044,7 +1078,7 @@ export interface RegistryLockfile {
 
 export interface LockVerifyMismatch {
   readonly contract: string;
-  readonly artifact: 'contract' | 'tck';
+  readonly artifact: 'contract' | 'tck' | 'provider';
   readonly uri: string;
   readonly expectedSha256: string;
   readonly actualSha256: string | null;

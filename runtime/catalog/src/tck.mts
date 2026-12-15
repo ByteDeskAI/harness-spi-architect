@@ -1,9 +1,15 @@
+import { wakeupSuite } from "./wakeup.mts";
 // Data-driven Technology Compatibility Kit (TCK) conformance suites for all 6 standard contracts.
 // Includes executable checks, golden fixtures (seeding mocks + codegen TCK tests), negative cases, and composition checks.
 import type { TckSuite } from '../../lib/types.mts';
 import { messagingTckV120 } from './messaging-v120.mts';
 
+// Status and subscription report the configured remote. Rule provenance uses the hub name.
+const rulebookHub = 'rulebook-global-hub';
+const rulebookRemote = `https://github.com/ryanhelms/${rulebookHub}.git`;
+
 export const TCK_SUITES: Record<string, TckSuite> = {
+  "session-wakeup@1": wakeupSuite,
   'harness-discovery@1': {
     spiVersion: '0.2',
     contract: 'harness-discovery@1',
@@ -549,7 +555,7 @@ export const TCK_SUITES: Record<string, TckSuite> = {
   'rulebook-engine@0.1': {
     spiVersion: '0.2',
     contract: 'rulebook-engine@0.1',
-    version: '0.1.0',
+    version: '0.1.1',
     summary: 'Conformance verification suite for rulebook-engine@0.1 governance and rule projection providers.',
     requiredFeatures: ['status', 'effective-rules'],
     validateOutputSchema: true,
@@ -563,7 +569,7 @@ export const TCK_SUITES: Record<string, TckSuite> = {
         result: {
           initialized: true,
           configPath: '.rules/config.json',
-          hubSource: 'plugin-site-rulebook-hub',
+          hubSource: rulebookRemote,
           inSync: true,
           ruleCount: 4,
           updatedAt: '2026-12-11T00:00:00.000Z',
@@ -584,7 +590,7 @@ export const TCK_SUITES: Record<string, TckSuite> = {
               scope: 'hub',
               title: 'Strict Typing, Generics & Design Patterns',
               severity: 'error',
-              source: 'plugin-site-rulebook-hub',
+              source: rulebookHub,
               tags: ['typing', 'patterns'],
             },
           ],
@@ -606,9 +612,9 @@ export const TCK_SUITES: Record<string, TckSuite> = {
         title: 'Rulebook hub subscription fixture',
         op: 'subscribe',
         whenFeature: 'subscribe',
-        params: { source: 'plugin-site-rulebook-hub', repoRoot: '.' },
+        params: { source: rulebookRemote, repoRoot: '.' },
         expectOk: true,
-        result: { subscribed: true, source: 'plugin-site-rulebook-hub', addedRules: ['strict-typing'] },
+        result: { subscribed: true, source: rulebookRemote, addedRules: ['strict-typing'] },
       },
       {
         id: 'explain-fixture',
@@ -620,7 +626,7 @@ export const TCK_SUITES: Record<string, TckSuite> = {
         result: {
           ruleId: 'strict-typing-and-design-patterns',
           found: true,
-          source: 'plugin-site-rulebook-hub',
+          source: rulebookHub,
           precedence: ['workspace', 'hub', 'global'],
           reason: 'Locked hub rule',
         },

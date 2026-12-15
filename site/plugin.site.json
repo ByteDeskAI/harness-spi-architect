@@ -1,32 +1,35 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.3.2",
-  "headline": "Replace a provider behind a tested contract",
-  "summary": "Trace a dependency to the code that calls it. Generate a typed port, check what crosses the trust boundary and compare a replacement before switching.",
-  "marketplace": "ryanhelms/marketplace",
-  "marketplaceAlias": "ryanhelms",
-  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "version": "0.5.1",
+  "headline": "Try a replacement before you switch",
+  "summary": "Find where your code calls a provider. Generate a typed interface, check what data crosses the boundary and compare the replacement with the original.",
+  "marketplace": "Helms-AI/marketplace",
+  "marketplaceAlias": "helms-ai",
+  "repository": "https://github.com/Helms-AI/harness-spi-architect",
   "license": "MIT",
   "customDomain": "harness-spi-architect.helms.ai",
   "harnesses": [
     {
       "id": "claude",
       "label": "Claude Code",
-      "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-spi-architect@ryanhelms",
+      "harnessPrompt": "Add Helms-AI/marketplace to Claude Code and install Harness SPI Architect.",
+      "command": "claude plugin marketplace add Helms-AI/marketplace && claude plugin install harness-spi-architect@helms-ai",
       "note": "Restart Claude Code after install."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
-      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace && codex plugin add harness-spi-architect@ryanhelms",
-      "note": "If the marketplace is already registered, run only the second command. Restart the session."
+      "harnessPrompt": "Add Helms-AI/marketplace to Codex and install Harness SPI Architect.",
+      "command": "codex plugin marketplace add https://github.com/Helms-AI/marketplace && codex plugin add harness-spi-architect@helms-ai",
+      "note": "If the marketplace is already registered, just install the plugin. Restart the session."
     },
     {
       "id": "antigravity",
       "label": "Google Antigravity",
+      "harnessPrompt": "Create my Gemini plugins directory if needed and copy Harness SPI Architect there from the marketplace.",
       "command": "mkdir -p ~/.gemini/config/plugins && cp -R plugins/harness-spi-architect ~/.gemini/config/plugins/",
-      "note": "Run from a checkout of ryanhelms/marketplace."
+      "note": "Run from a checkout of Helms-AI/marketplace."
     }
   ],
   "capabilities": [
@@ -53,7 +56,7 @@
     {
       "kind": "MCP",
       "name": "architect_govern",
-      "summary": "Check direct imports against forbidden dependency rules. A partial scan cannot pass."
+      "summary": "Check direct imports against forbidden dependency rules, including source files approved by path and SHA-256 at startup. A partial scan cannot pass."
     },
     {
       "kind": "MCP",
@@ -154,22 +157,66 @@
   "quickstart": [
     {
       "title": "Analyze the plugin checkout with Node.js 22.18 or later",
+      "harnessPrompt": "Use Architect to analyze the current checkout for integration boundaries.",
       "command": "node scripts/architect.mts analyze --root ."
     },
     {
       "title": "Generate dependency and integration diagrams",
+      "harnessPrompt": "Map this checkout’s dependencies and integration points with Architect.",
       "command": "node scripts/architect.mts map --root ."
     },
     {
       "title": "Preview the quote migration without writing files",
+      "harnessPrompt": "Preview the migration in examples/quote/plan.json against examples/quote without writing files.",
       "command": "node scripts/architect.mts plan --input examples/quote/plan.json --root examples/quote"
     },
     {
       "title": "Start the read-only MCP server over standard input and output",
+      "harnessPrompt": "Start Architect’s MCP server in inspect mode for this checkout.",
       "command": "node scripts/architect.mts mcp --root . --access inspect"
+    },
+    {
+      "title": "Check staged version and Plugin Forge metadata in a contributor checkout",
+      "harnessPrompt": "Run the Plugin Forge lifecycle check on my staged changes and explain any mismatches.",
+      "command": "node scripts/check-lifecycle.mts"
     }
   ],
   "releases": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-14",
+      "summary": "Install commands use the helms-ai marketplace name. The Codex launcher finds the plugin under either catalog name."
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-13",
+      "summary": "Support nested objects, optional fields, nullable fields, typed arrays, and string-literal unions in extraction, blueprint generation, and verification; support multi-symbol and aliased named import rewrites with exact-hash rollback; and unify the pinned Harness SPI runtime to 0.13.0."
+    },
+    {
+      "version": "0.4.3",
+      "date": "2026-12-13",
+      "summary": "Use the public Rulebook hub in the Rulebook Engine 0.1.1 conformance fixtures. Pin the catalog separately to keep the Harness SPI 0.9.0 runtime unchanged."
+    },
+    {
+      "version": "0.4.2",
+      "date": "2026-12-13",
+      "summary": "Restore GitHub setup checks after the move to Helms-AI. Update repository and marketplace links, keep the ryanhelms install alias and select the dependency sync app by repository owner."
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-12",
+      "summary": "Resolve reviewed TypeScript files referenced by their emitted JavaScript names. An exact JavaScript target keeps priority."
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-12",
+      "summary": "Check imports from operator-approved source files by exact path and SHA-256. Show reviewed files in Studio and keep governance incomplete on changed or missing approvals."
+    },
+    {
+      "version": "0.3.3",
+      "date": "2026-12-12",
+      "summary": "Resolve asset and protected imports by path, distinguish Go operations invoked through a selected provider, and validate Claude project instructions separately from the shipped plugin."
+    },
     {
       "version": "0.3.2",
       "date": "2026-12-12",

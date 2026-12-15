@@ -26,6 +26,7 @@ import {
 } from './migration.mts';
 import { definitions, slug, validateSpec, type Definitions } from './blueprint.mts';
 import { Workspace, fields, word, type Fields } from './workspace.mts';
+import { supportsReviewedSources, type ReviewedSource } from './reviewed-source.mts';
 import { embedAnalysis } from '../studio/embed.mts';
 import type { VerificationReport } from './verify.mts';
 
@@ -38,6 +39,8 @@ interface Design {
   readonly guidance: string;
 }
 interface Assessment {
+  readonly targetOnly: Analysis['targetOnly'];
+  readonly reviewedSources?: readonly string[];
   readonly declarations: Analysis['declarations'];
   readonly contractSites: Analysis['contractSites'];
   readonly cycleReviews: Analysis['cycleReviews'];
@@ -62,6 +65,8 @@ interface Catalog {
   readonly contracts: readonly CatalogEntry[];
 }
 interface MapReport extends Diagrams {
+  readonly targetOnly: Analysis['targetOnly'];
+  readonly reviewedSources?: readonly string[];
   readonly unresolved: Analysis['unresolved'];
   readonly warnings: readonly string[];
   readonly truncated: boolean;
@@ -106,6 +111,8 @@ function assess(scan: Analysis): Assessment {
     cycleReviews: scan.cycleReviews,
     processCalls: scan.processCalls,
     unresolved: scan.unresolved,
+    targetOnly: scan.targetOnly,
+    ...(scan.reviewedSources ? { reviewedSources: scan.reviewedSources } : {}),
     fileCount: scan.files.length,
     dependencyCount: scan.edges.length,
     cycles: scan.cycles,
@@ -119,7 +126,7 @@ function assess(scan: Analysis): Assessment {
 function design(scan: Analysis): DesignReport {
   const options: Design[] = (['internal', 'external'] as const).map((boundary) => {
     const external = boundary === 'external';
-    const selected = scan.edges.filter((e) => e.kind === (external ? 'external' : 'local'));
+    const selected = scan.edges.filter((e) => !e.targetOnly && e.kind === (external ? 'external' : 'local'));
     return {
       boundary,
       pattern: external ? 'Isolated provider via host transport' : 'Trusted injected provider',
@@ -142,7 +149,9 @@ function design(scan: Analysis): DesignReport {
   });
   return { options, assessment: assess(scan) };
 }
-export function execute(command: string, args: Fields, ws: Workspace): Report {
+export function execute(command: string, args: Fields, ws: Workspace, reviewedSources: readonly ReviewedSource[] = []): Report {
+  if (reviewedSources.length && !supportsReviewedSources(command))
+    throw new Error('--reviewed-source is only for dependency scans and MCP startup');
   switch (command) {
     case 'portfolio':
       return portfolio(ws, args);
@@ -181,7 +190,7 @@ export function execute(command: string, args: Fields, ws: Workspace): Report {
       fields(args, ['rules']);
       if (!Array.isArray(args.rules) || args.rules.length === 0)
         throw new Error('Provide at least one forbidden dependency rule');
-      return checkGovernance(analyze(ws.root), args.rules.map(rule));
+      return checkGovernance(analyze(ws.root, { reviewedSources }), args.rules.map(rule));
     }
   }
   fields(args, []);
@@ -194,13 +203,20 @@ export function execute(command: string, args: Fields, ws: Workspace): Report {
         operations: Object.keys(c.operations),
       })),
     };
-  const scan = analyze(ws.root);
+  const scan = analyze(ws.root, { reviewedSources });
   switch (command) {
     case 'analyze':
     case 'studio':
       return scan;
     case 'map':
-      return { ...scan.diagrams, unresolved: scan.unresolved, truncated: scan.truncated, warnings: scan.warnings };
+      return {
+        ...scan.diagrams,
+        unresolved: scan.unresolved,
+        targetOnly: scan.targetOnly,
+        ...(scan.reviewedSources ? { reviewedSources: scan.reviewedSources } : {}),
+        truncated: scan.truncated,
+        warnings: scan.warnings,
+      };
     case 'assess':
       return assess(scan);
     case 'design':

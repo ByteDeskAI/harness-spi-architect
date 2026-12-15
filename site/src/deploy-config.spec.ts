@@ -19,8 +19,8 @@ describe('Local deployment configuration and validation', () => {
           {
             configured: false,
             pluginName: '__PLUGIN_NAME__',
-            repository: 'https://github.com/ryanhelms/__PLUGIN_NAME__',
-            marketplace: 'ryanhelms/marketplace',
+            repository: 'https://github.com/Helms-AI/__PLUGIN_NAME__',
+            marketplace: 'Helms-AI/marketplace',
             cloudflare: { workerName: '__WORKER_NAME__', customDomain: '' },
           },
           null,
@@ -49,10 +49,10 @@ describe('Local deployment configuration and validation', () => {
       skipRulebook: true,
     });
     expect(res.ok).toBe(true);
-    expect(res.vault?.repository).toBe('Helms-AI/plugin-deploy-vault');
+    expect(res).not.toHaveProperty('vault');
   });
 
-  it('configures templated files to repo-specific values, writes vault + dependabot config, and passes strict validation', () => {
+  it('configures templated files to repo-specific values, writes native GitHub settings, and passes strict validation', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'site-template-cfg-'));
     try {
       for (const f of ['deploy.config.json', 'wrangler.jsonc', 'plugin.site.json', 'package.json', '.npmrc', 'index.html']) {
@@ -62,28 +62,35 @@ describe('Local deployment configuration and validation', () => {
         siteDir: tmp,
         repoRoot: tmp,
         pluginName: 'my-cool-plugin',
-        repository: 'https://github.com/ryanhelms/my-cool-plugin',
         customDomain: 'my-cool-plugin.helms.ai',
       });
       expect(res.ok).toBe(true);
       expect(res.config.configured).toBe(true);
       expect(res.config.cloudflare.workerName).toBe('my-cool-plugin-site');
       expect(res.config.cloudflare.customDomain).toBe('my-cool-plugin.helms.ai');
-      expect(res.config.vault.repository).toBe('Helms-AI/plugin-deploy-vault');
+      expect(res.config).not.toHaveProperty('vault');
       expect(res.config.orgDeps.scope).toBe('@helms-ai');
-      expect(res.config.requiredDependabotSecrets).toContain('PACKAGES_READ_TOKEN');
+      expect(res.config.marketplace).toBe('Helms-AI/marketplace');
+      expect(res.config.repository).toBe('https://github.com/Helms-AI/my-cool-plugin');
+      expect(res.config.rulebook).toEqual({
+        hub: 'rulebook-global-hub',
+        remote: 'https://github.com/ryanhelms/rulebook-global-hub.git',
+        packs: ['plugin-full'],
+        checkInCi: true,
+      });
+      expect(res.config.requiredSecrets).toEqual(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']);
 
       const dependabotRefs = parseDependabotSecretRefs(path.join(tmp, '.github', 'dependabot.yml'));
-      expect(dependabotRefs).toEqual(['PACKAGES_READ_TOKEN']);
+      expect(dependabotRefs).toEqual([]);
 
       const validated = validateDeployConfig({ siteDir: tmp, allowTemplate: false, skipRulebook: true });
       expect(validated.ok).toBe(true);
       expect(validated.needsUserAction).toBe(false);
 
-      const plan = setupGithubDeploy({ siteDir: tmp, dryRun: true, env: {} });
+      const plan = setupGithubDeploy({ siteDir: tmp, dryRun: true });
       expect(plan.ok).toBe(true);
-      expect(plan.mode).toBe('dispatch');
-      expect(plan.repoSlug).toBe('ryanhelms/my-cool-plugin');
+      expect(plan.mode).toBe('github');
+      expect(plan.repoSlug).toBe('Helms-AI/my-cool-plugin');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -113,7 +120,7 @@ describe('Local deployment configuration and validation', () => {
             harnesses: ['claude', 'codex', 'antigravity'],
             hubs: [
               { enabled: true, name: 'org-base-hub', packs: ['base'], include: [], exclude: [] },
-              { enabled: true, name: 'plugin-site-rulebook-hub', packs: ['plugin-full'], include: [], exclude: [] },
+              { enabled: true, name: 'rulebook-global-hub', packs: ['plugin-full'], include: [], exclude: [] },
             ],
           },
           null,
@@ -132,7 +139,7 @@ describe('Local deployment configuration and validation', () => {
             version: 2,
             initialized: true,
             scope: 'project',
-            hub: { enabled: true, name: 'plugin-site-rulebook-hub', packs: ['plugin-full'] },
+            hub: { enabled: true, name: 'rulebook-global-hub', packs: ['plugin-full'] },
           },
           null,
           2,
@@ -149,9 +156,15 @@ describe('Local deployment configuration and validation', () => {
   it('renders sync-ryanhelms-deps workflow with direct commitMode default, App token minting, and verify PR fallback', () => {
     const wf = renderLocalSyncDepsWorkflow();
     expect(wf).toContain('COMMIT_MODE: "direct"');
-    expect(wf).toContain("HAS_APP_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}");
-    expect(wf).toContain('uses: actions/create-github-app-token@v3');
-    expect(wf).toContain('client-id: Iv23li2Mun2CoUeFOX45');
+    expect(wf).toContain("HAS_APP_KEY: ${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY != '') || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY != '') }}");
+    expect(wf).toContain("if: steps.check.outputs.updated == 'true' && env.HAS_APP_KEY == 'true' && github.event.repository.name != ''");
+    expect(wf).toContain('uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3');
+    expect(wf).toContain("client-id: ${{ github.repository_owner == 'Helms-AI' && 'Iv23likTK8TV55XKzwy1' || 'Iv23li2Mun2CoUeFOX45' }}");
+    expect(wf).toContain("private-key: ${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY) || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY) || '' }}");
+    expect(wf).toContain('owner: ${{ github.repository_owner }}');
+    expect(wf).toContain('repositories: ${{ github.event.repository.name }}');
+    expect(wf).toContain('permission-contents: write');
+    expect(wf).toContain('permission-pull-requests: write');
     expect(wf).toContain('continue-on-error: true');
     expect(wf).toContain("steps.verify.outcome == 'success'");
     expect(wf).toContain("steps.app.outcome == 'success' && steps.app.outputs.token != ''");
@@ -163,15 +176,15 @@ describe('Local deployment configuration and validation', () => {
     }
   });
 
-  it('limits GitHub Packages authentication to mapped npm updates', () => {
+  it('uses native GitHub Packages authentication for mapped npm updates', () => {
     const nested = renderDependabotConfig({ sitePath: 'site', hasRootPackageJson: true });
     const [, root, site] = nested.split('  - package-ecosystem: npm\n');
     expect(root).toContain('directory: /\n    schedule:');
     expect(root).not.toContain('registries:');
-    expect(site).toContain('directory: /site\n    registries:\n      - github-packages');
-    expect(renderDependabotConfig()).toContain('directory: /\n    registries:\n      - github-packages');
+    expect(site).toContain('directory: /site\n    schedule:');
+    expect(renderDependabotConfig()).toContain('directory: /\n    schedule:');
     const mapped = renderDependabotConfig({ sitePath: 'site', githubPackageDirs: ['/', '/site'] });
-    expect(mapped.match(/      - github-packages/g)).toHaveLength(2);
+    expect(mapped).not.toContain('registries:');
   });
 
   it('renders dependabot.yml with weekly schedule, PR limit 3, grouped dev toolchain, and ignored major bumps', () => {

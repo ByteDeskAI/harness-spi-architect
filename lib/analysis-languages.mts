@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { excludedPath, type Source } from './analysis-scan.mts';
+import { excludedPath, isAssetPath, type ImportTargets, type Source } from './analysis-scan.mts';
 import { GoImports, type GoPackages } from './analysis-go.mts';
 import { continuesTypeDeclaration, jsImports, jsLiteral } from './analysis-js.mts';
 
@@ -15,6 +15,8 @@ export interface DependencyEdge {
   readonly to: string;
   readonly line: number;
   readonly kind: 'local' | 'external' | 'unresolved';
+  /** A verified local destination whose implementation was not analyzed. */
+  readonly targetOnly?: 'asset' | 'protected';
   readonly dynamic?: boolean;
   readonly typeOnly?: boolean;
   /** Original import for a Go package or JavaScript package self reference. */
@@ -152,8 +154,14 @@ export function* references(source: Source, lines: readonly string[], warnings: 
       bare += char;
       line += char;
     }
-    observe?.(line, index + 1);
+    // Reviewed files contribute imports only. No contract, process or other
+    // call-site evidence is collected from their implementation.
+    if (!source.reviewed) observe?.(line, index + 1);
     if (js) {
+      // The line parser cannot prove a literal target continued on a later line.
+      if (source.reviewed && /(?:\bfrom|\bimport|\b(?:import|require)\s*\()\s*$/u.test(line)) {
+        warnings.add('Incomplete JavaScript import in a reviewed source');
+      }
       yield* jsImports(line, index + 1, pendingType, source.language === 'TypeScript');
       if (source.language === 'TypeScript') pendingType = continuesTypeDeclaration(line, pendingType);
     } else {
@@ -162,6 +170,7 @@ export function* references(source: Source, lines: readonly string[], warnings: 
         yield { specifier, line: index + 1, call: false };
       }
     }
+    if (source.reviewed) continue;
     for (const [pattern, specifier, , , languages] of calls) {
       if ((!languages || languages.includes(source.language)) && pattern.test(bare)) {
         yield { specifier, line: index + 1, call: true };
@@ -173,21 +182,27 @@ export function* references(source: Source, lines: readonly string[], warnings: 
 const jsExtensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 function unresolved(file: string): NonNullable<DependencyEdge['resolutionReason']> {
   if (excludedPath(file)) return 'excluded';
-  if (/\.(?:json|css|txt|svg|png|jpe?g|webp|woff2?|d\.[cm]?ts)$/iu.test(file)) return 'unsupported';
+  if (/\.d\.[cm]?ts$/iu.test(file)) return 'unsupported';
   return 'missing';
 }
 
-export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
-  const edge = resolveDependency(source, ref, paths, packages);
+export function dependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages, targets: ImportTargets): DependencyEdge {
+  const edge = resolveDependency(source, ref, paths, packages, targets);
   if (source.language === 'TypeScript' && ref.condition === 'types') return { ...edge, typeOnly: true };
   return ref.dynamic ? { ...edge, dynamic: true } : edge;
 }
 
-function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages): DependencyEdge {
+function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<string>, packages: GoPackages, targets: ImportTargets): DependencyEdge {
   if (source.language === 'Go') {
     const edge = packages.resolve(source, ref);
     if (edge.kind !== 'unresolved') return edge;
     const path = source.goModule ? ref.specifier.slice(source.goModule.name.length + 1) : ref.specifier;
+    if (source.goModule && path && ref.specifier.startsWith(source.goModule.name + '/')) {
+      const to = posix.join(source.goModule.dir, path);
+      if (targets.goPackage(to, source.goModule)) {
+        return { ...edge, kind: 'local', to, specifier: ref.specifier, targetOnly: 'protected' };
+      }
+    }
     return { ...edge, resolutionReason: excludedPath(path) ? 'excluded' : 'missing' };
   }
   const { specifier, line } = ref;
@@ -199,6 +214,9 @@ function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<st
   if (pkg && (specifier === pkg.name || specifier.startsWith(pkg.name + '/'))) {
     const file = pkg.exports.get(specifier)?.[ref.condition ?? 'import'];
     if (file && paths.has(file)) return { from, line, to: file, kind: 'local', specifier };
+    if (file && !excludedPath(file) && targets.file(file) === 'asset') {
+      return { from, line, to: file, kind: 'local', specifier, targetOnly: 'asset' };
+    }
     return {
       from, line, to: specifier, kind: 'unresolved', specifier,
       resolutionReason: file ? unresolved(file) : 'unsupported',
@@ -206,8 +224,19 @@ function resolveDependency(source: Source, ref: Reference, paths: ReadonlySet<st
   }
   if ((source.language === 'JavaScript' || source.language === 'TypeScript') && relative) {
     const file = posix.join(dir, specifier);
-    candidates.push(file);
-    if (/\.[cm]?jsx?$/u.test(file)) candidates.push(file.replace(/j(sx?)$/u, 't$1'));
+    if (paths.has(file)) return { from, line, to: file, kind: 'local' };
+    const targetOnly = targets.file(file);
+    if (targetOnly) return { from, line, to: file, kind: 'local', specifier, targetOnly };
+    // An emitted .mjs/.cjs/.js/.jsx name may refer to reviewed TypeScript.
+    // A real protected JS target must retain priority over this substitution.
+    if (/\.[cm]?jsx?$/u.test(file)) {
+      const sourceFile = file.replace(/j(sx?)$/u, 't$1');
+      if (paths.has(sourceFile)) return { from, line, to: sourceFile, kind: 'local' };
+    }
+    // Missing or blocked assets must not resolve to a similarly named source or index.
+    if (isAssetPath(file) || excludedPath(file)) {
+      return { from, to: specifier, kind: 'unresolved', line, resolutionReason: unresolved(file) };
+    }
     for (const extension of jsExtensions) candidates.push(file + extension, file + '/index' + extension);
   } else if (source.language === 'Python') {
     const level = /^\.+/u.exec(specifier)?.[0].length ?? 0;

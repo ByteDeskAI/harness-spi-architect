@@ -2,21 +2,39 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, type Dirent } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { TextDecoder } from 'node:util';
-import { parseGoModule, type GoModule } from './analysis-go.mts';
+import { createHash } from 'node:crypto';
+import { goPackagePath, parseGoModule, type GoModule } from './analysis-go.mts';
 import { parseJsPackage, type JsPackage } from './analysis-js.mts';
+import { excludedPath, protectedFolder, reviewedIndex, type ReviewedSource } from './reviewed-source.mts';
+export { excludedPath } from './reviewed-source.mts';
 
 export interface Source {
   readonly path: string;
   readonly language: string;
   readonly text: string;
+  readonly reviewed?: true;
   readonly goModule?: GoModule;
   readonly jsPackage?: JsPackage;
 }
 export interface Inventory {
   readonly sources: readonly Source[];
+  readonly targets: ImportTargets;
   readonly capabilitiesText?: string;
   readonly warnings: readonly string[];
   readonly truncated: boolean;
+}
+/** Only exact destinations named by imports can be confirmed. No source text or directory contents escape. */
+export interface ImportTargets {
+  file(path: string): 'asset' | 'protected' | undefined;
+  goPackage(path: string, scope: GoModule): boolean;
+}
+interface ProtectedFolder {
+  readonly path: string;
+  readonly device: number;
+  readonly inode: number;
+  readonly rules: readonly IgnoreRule[];
+  readonly scope: GoModule | undefined;
+  readonly jsPackage: JsPackage | undefined;
 }
 interface IgnoreRule {
   readonly base: string;
@@ -29,12 +47,10 @@ const extensions = new Map<string, string>([
   ['.js', 'JavaScript'], ['.jsx', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
   ['.py', 'Python'], ['.go', 'Go'], ['.rs', 'Rust'], ['.java', 'Java'], ['.kt', 'Kotlin'], ['.cs', 'C#'],
 ]);
-const excluded = new Set([
-  '.git', '.hg', '.svn', 'node_modules', 'vendor', 'coverage', 'dist', 'out', 'target', 'build',
-  'venv', '.venv', '__pycache__', '.next', '.nuxt', '.cache', '.tox', '.yarn', '.turbo', '.wrangler',
-  '.harness-spi', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.config', '.idea', '.vscode',
-]);
-const sensitive = /(?:^|[._-])(?:env|credentials?|secrets?|private[_-]?key|id_rsa|passwords?|tokens?|api[_-]?key|pem|key|pfx|p12)(?:[._-]|$)/i;
+const codeFile = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+export function isAssetPath(path: string): boolean {
+  return /\.(?:json|css|txt|svg|png|jpe?g|webp|woff2?)$/iu.test(path);
+}
 const maxSource = 384 * 1024;
 const maxTotal = 12 * 1024 * 1024;
 const maxSources = 2_000;
@@ -42,10 +58,6 @@ const maxEntries = 25_000;
 const maxDepth = 20;
 const ignoreFiles = ['.gitignore', '.ignore', '.harness-spiignore'];
 const decoder = new TextDecoder('utf-8', { fatal: true });
-
-export function excludedPath(path: string): boolean {
-  return path.split('/').some(name => excluded.has(name.toLowerCase()) || sensitive.test(name));
-}
 
 // Deliberately support path globs only, without shell expressions, brace expansion or regex evaluation.
 export function pathMatches(file: string, pattern: string): boolean {
@@ -84,11 +96,12 @@ function parseIgnore(base: string, text: string): IgnoreRule[] {
   }
   return rules;
 }
-function readBounded(filename: string, limit: number): string | null {
+function readBounded(filename: string, limit: number, reserve?: (bytes: number) => void, sha256?: string): string | null {
   const fd = openSync(filename, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) return null;
+    reserve?.(stat.size);
     const data = Buffer.alloc(stat.size);
     let offset = 0;
     while (offset < data.length) {
@@ -97,29 +110,143 @@ function readBounded(filename: string, limit: number): string | null {
       offset += size;
     }
     if (data.includes(0)) return null;
+    if (sha256) {
+      const end = fstatSync(fd);
+      if (end.nlink !== 1 || end.size !== data.length || createHash('sha256').update(data).digest('hex') !== sha256) return null;
+    }
     return decoder.decode(data);
   } finally {
     closeSync(fd);
   }
 }
-export interface ScanOptions { readonly skipHidden?: boolean }
+export interface ScanOptions {
+  readonly skipHidden?: boolean;
+  readonly reviewedSources?: readonly ReviewedSource[];
+}
 export function inventory(root: string, options: ScanOptions = {}): Inventory {
+  const pins = reviewedIndex(options.reviewedSources ?? []);
+  const accepted = new Set<string>();
+  const reviewedDirectories = new Set([...pins.keys()].map(file => posix.dirname(file)));
+  const reviewedGo = new Set([...pins.keys()].filter(file => file.endsWith('.go')).map(file => posix.dirname(file)));
+  const goMembers = new Set<string>();
   const base = resolve(root);
   if (!lstatSync(base).isDirectory()) throw new Error('Analysis requires a directory, not a symlink or file');
   const sources: Source[] = [];
+  const assets = new Set<string>();
+  const protectedFiles = new Set<string>();
+  const folders = new Map<string, ProtectedFolder>();
+  const goTargets = new Map<string, GoModule>();
   const warnings = new Set<string>();
   let capabilitiesText: string | undefined;
   let bytes = 0;
   let remaining = maxEntries;
+  // Failed reads, bad encodings and stale digests also spend the scan budget.
+  function reserve(size: number): void {
+    bytes += size;
+  }
+  // A single admitted implementation makes a Go package resolvable. Account for
+  // its siblings before any ignore, link, name or size checks can skip them.
+  function expectGoMember(file: string): void {
+    if (!pins.size || !file.endsWith('.go') || /^[._]/u.test(posix.basename(file))) return;
+    if (reviewedGo.has(posix.dirname(file)) || excludedPath(posix.basename(file))) goMembers.add(file);
+  }
+  function regular(file: string): boolean {
+    try {
+      const stat = lstatSync(join(base, file));
+      return stat.isFile() && stat.nlink === 1;
+    } catch { return false; }
+  }
+  // All names passed here come from directory entries. Pins select a subset of
+  // those entries and never supply a path to open. Ignore rules still apply.
+  function admit(file: string, language: string, goModule?: GoModule, jsPackage?: JsPackage): void {
+    if (sources.length >= maxSources || bytes >= maxTotal) { warnings.add('Source inventory limit reached'); return; }
+    const digest = pins.get(file);
+    try {
+      if (digest) {
+        let directory = base;
+        if (!lstatSync(directory).isDirectory()) return;
+        for (const part of file.split('/').slice(0, -1)) {
+          directory = join(directory, part);
+          if (!lstatSync(directory).isDirectory()) return;
+        }
+      }
+      const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes), reserve, digest);
+      if (text === null) {
+        if (!digest) warnings.add('Oversized, linked or binary source skipped');
+        return;
+      }
+      if (digest) accepted.add(file);
+      sources.push({
+        path: file, language, text,
+        ...(digest ? { reviewed: true } : {}),
+        ...(language === 'Go' && goModule ? { goModule } : {}),
+        ...((language === 'JavaScript' || language === 'TypeScript') && jsPackage ? { jsPackage } : {}),
+      });
+    } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
+  }
+  // A bounded single-level listing. Import resolution can only request metadata.
+  // Only the initial inventory pass can admit content with an operator pin.
+  function inspectFolder(key: string, review = false): void {
+    const folder = folders.get(key);
+    if (!folder) return;
+    const { path } = folder;
+    folders.delete(path);
+    const candidates: string[] = [];
+    try {
+      // Recheck every ancestor in case the tree changed after the source walk.
+      let directory = base;
+      let stat = lstatSync(base);
+      if (!stat.isDirectory()) return;
+      for (const name of path.split('/')) {
+        directory = join(directory, name);
+        stat = lstatSync(directory);
+        if (!stat.isDirectory()) return;
+      }
+      if (stat.dev !== folder.device || stat.ino !== folder.inode) return;
+      const handle = opendirSync(directory);
+      try {
+        while (remaining > 0) {
+          const entry = handle.readSync();
+          if (!entry) break;
+          remaining--;
+          const name = entry.name;
+          if (ignoreFiles.includes(name) || name === 'go.mod' || name === 'package.json') return;
+          const file = path + '/' + name;
+          if (review && !entry.isDirectory()) expectGoMember(file);
+          if (!entry.isFile() || name.startsWith('.') || /[\x00-\x1f\\]/u.test(name) || file.length > 512
+            || ignored(file, false, folder.rules) || (!codeFile.test(name) && !goPackagePath(file) && !(review && pins.has(file)))) continue;
+          if (regular(file)) candidates.push(file);
+        }
+      } finally { handle.closeSync(); }
+    } catch { return; }
+    if (!remaining) return;
+    for (const file of candidates.sort()) {
+      const language = review && pins.has(file) ? extensions.get(posix.extname(file)) : undefined;
+      if (language) admit(file, language, folder.scope, folder.jsPackage);
+      if (codeFile.test(file)) protectedFiles.add(file);
+      else if (folder.scope && goPackagePath(file) && posix.basename(path).toLowerCase() !== 'vendor') goTargets.set(path, folder.scope);
+    }
+  }
+  const targets: ImportTargets = {
+    file(path) {
+      if (assets.has(path)) return 'asset';
+      if (!codeFile.test(path)) return undefined;
+      inspectFolder(posix.dirname(path));
+      return protectedFiles.has(path) ? 'protected' : undefined;
+    },
+    goPackage(path, scope) {
+      const folder = folders.get(path);
+      if (folder && (folder.scope !== scope || posix.basename(path).toLowerCase() === 'vendor')) return false;
+      inspectFolder(path);
+      return goTargets.get(path) === scope;
+    },
+  };
   function metadata(parent: string, entry: Dirent, rules: readonly IgnoreRule[]): string | undefined {
     const file = parent + entry.name;
     if (entry.isFile() && file.length <= 512 && !ignored(file, false, rules)) {
       try {
-        const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
-        if (text !== null) {
-          bytes += Buffer.byteLength(text);
-          return text;
-        }
+        const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes), reserve);
+        if (text !== null) return text;
       } catch { /* Keep file contents and system diagnostics out of reports. */ }
     }
     warnings.add('Skipped or unreadable ' + entry.name + ' limits analysis');
@@ -183,28 +310,39 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
     for (const entry of entries) {
       const { name } = entry;
       const file = parent + name;
-      if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink() || excludedPath(name)
+      if (!entry.isDirectory()) expectGoMember(file);
+      if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink()
         || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) continue;
+      if (excludedPath(name)) {
+        if (entry.isDirectory() && depth < maxDepth && protectedFolder.test(name)) {
+          try {
+            const stat = lstatSync(join(base, file));
+            if (stat.isDirectory()) folders.set(file, { path: file, device: stat.dev, inode: stat.ino, scope: goModule, jsPackage, rules });
+          } catch { /* Do not infer a target if the directory vanished. */ }
+        } else if (entry.isFile() && !name.startsWith('.')) {
+          const language = pins.has(file) ? extensions.get(posix.extname(name)) : undefined;
+          if (language) admit(file, language, goModule, jsPackage);
+          if (codeFile.test(name) && regular(file)) protectedFiles.add(file);
+        }
+        continue;
+      }
       if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule, jsPackage); continue; }
       if (!entry.isFile() || /(?:\.min\.[cm]?js|\.d\.[cm]?ts|\.generated\.[^.]+)$/iu.test(name)) continue;
       const language = extensions.get(posix.extname(name).toLowerCase());
-      if (!language) continue;
-      if (sources.length >= maxSources || bytes >= maxTotal) { warnings.add('Source inventory limit reached'); return; }
-      try {
-        const text = readBounded(join(base, file), Math.min(maxSource, maxTotal - bytes));
-        if (text === null) { warnings.add('Oversized, linked or binary source skipped'); continue; }
-        bytes += Buffer.byteLength(text);
-        sources.push({
-          path: file, language, text,
-          ...(language === 'Go' && goModule ? { goModule } : {}),
-          ...((language === 'JavaScript' || language === 'TypeScript') && jsPackage ? { jsPackage } : {}),
-        });
-      } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
+      if (!language) {
+        if (isAssetPath(name) && regular(file)) assets.add(file);
+        continue;
+      }
+      admit(file, language, goModule, jsPackage);
     }
   }
   walk('', [], 0);
+  for (const dir of [...reviewedDirectories].sort()) inspectFolder(dir, true);
+  for (const source of sources) goMembers.delete(source.path);
+  if (goMembers.size) warnings.add('Incomplete review of a protected Go package');
+  if (accepted.size !== pins.size) warnings.add('Reviewed source missing, ineligible, unreadable or changed. Verify approved paths and SHA-256 digests');
   return {
-    sources, warnings: [...warnings], truncated: warnings.size > 0,
+    sources, targets, warnings: [...warnings], truncated: warnings.size > 0,
     ...(capabilitiesText !== undefined ? { capabilitiesText } : {}),
   };
 }

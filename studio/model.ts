@@ -7,6 +7,7 @@ export interface FileInfo { path: string; language: string; lines: number }
 export interface Edge {
   from: string; to: string; line: number; kind: 'local' | 'external' | 'unresolved'; specifier?: string;
   resolutionReason?: 'excluded' | 'unsupported' | 'missing';
+  targetOnly?: 'asset' | 'protected';
   dynamic?: boolean;
   typeOnly?: boolean;
 }
@@ -17,6 +18,7 @@ interface Candidate {
   action?: 'reuse' | 'review' | 'propose';
 }
 export interface Snapshot {
+  reviewedSources?: readonly string[];
   contractSites?: readonly ContractSite[];
   processCalls?: readonly Evidence[];
   cycleReviews?: readonly CycleReview[];
@@ -37,6 +39,7 @@ const evidence = (value: unknown): boolean => entries(value, location);
 
 export function isSnapshot(data: unknown): data is Snapshot {
   return fields(data) && strings(data.languages) && strings(data.frameworks) && strings(data.warnings)
+    && (data.reviewedSources === undefined || (strings(data.reviewedSources) && data.reviewedSources.length <= 64))
     && typeof data.truncated === 'boolean' && Array.isArray(data.cycles) && data.cycles.every(strings)
     && (data.contractSites === undefined || entries(data.contractSites, s => location(s)
       && typeof s.contract === 'string' && (s.kind === 'identifier' || s.kind === 'registration' || s.kind === 'provider'
@@ -50,6 +53,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       && (e.specifier === undefined || typeof e.specifier === 'string')
       && (e.dynamic === undefined || typeof e.dynamic === 'boolean')
       && (e.typeOnly === undefined || typeof e.typeOnly === 'boolean')
+      && (e.targetOnly === undefined || (e.kind === 'local' && (e.targetOnly === 'asset' || e.targetOnly === 'protected')))
       && (e.resolutionReason === undefined || e.resolutionReason === 'excluded'
         || e.resolutionReason === 'unsupported' || e.resolutionReason === 'missing')
       && (e.kind === 'local' || e.kind === 'external' || e.kind === 'unresolved'))

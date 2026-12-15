@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-12T20:26:00Z"
-stale_after: "2027-06-12T20:26:00Z"
+  at: "2026-12-13T21:15:26Z"
+stale_after: "2027-06-13T21:15:26Z"
 ---
 
 ## Local checks
@@ -19,9 +19,31 @@ npm ci
 npm --prefix site ci
 node scripts/pin-runtime.mts --check
 npm run verify
+npm run validate
 ```
 
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
+
+Run strict validation at the checkout root and on the staged plugin. This repository sets `claudeShim` to `rules` in `.rules/config.json`. Rulebook generates the project import of `AGENTS.md` in `.claude/rules/rulebook-agent-instructions.md`. Keep those development instructions outside the marketplace package. Use `node .rules/sync.mjs` to regenerate them.
+
+## Check staged changes with Plugin Forge
+
+Run `npm run hooks:install` once per checkout. When you stage version files or Forge metadata, `node scripts/check-lifecycle.mts` checks the Git index before the existing documentation checks. Stage related changes together and rerun the command after correcting a mismatch.
+
+The Plugin Forge check workflow compares the checkout with the baseline in `.forge/` on pull requests, on Mondays and on manual runs. To investigate drift locally, run `node ../plugin-forge/scripts/plugin-forge.mjs check --repo "$PWD"` from the Architect root with a sibling [Plugin Forge](https://github.com/Helms-AI/plugin-forge) 0.14.0 checkout. Review reported differences before updating the baseline.
+
+## Refresh the public rules
+
+Both `.rules/config.json` and `site/deploy.config.json` select the `plugin-full` pack from [ryanhelms/rulebook-global-hub](https://github.com/ryanhelms/rulebook-global-hub). Keep the repository's credential and deployment overrides in `.rules/global/` and `.rules/workflows/`.
+
+From the Architect root, use a sibling [Rulebook checkout](https://github.com/Helms-AI/rulebook), an empty `RULEBOOK_HOME` directory and no `.rules/local.json` override.
+
+```sh
+node ../rulebook/scripts/rulebook.mjs hub sync --repo . --fetch
+npm run check:rules
+```
+
+Before pushing, compare the source paths and SHA-256 digests in `.rules/hub-lock.json` with the public commit recorded there. Review the generated files listed in `.rules/.manifest.json`. Keep personal rules and organization overlays out of the public checkout, site and marketplace package.
 
 ## Check the shared site template
 
@@ -36,6 +58,24 @@ npm --prefix site test
 
 `runtime.lock.json` records the upstream revision, release, file digests and executable flags. The pinning command marks only the nested npm package as non-publishable before hashing. This prevents the marketplace release job from stamping its version onto Harness SPI. Runtime implementation files are copied verbatim. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
 
+Architect 0.5.0 unifies the pinned runtime and catalog on Harness SPI 0.13.0 (`3909980091ff044751376afe947d2e5d43ecd795`). An optional `--catalog-commit` flag remains available when pinning the three catalog files separately (`catalog/src/contracts.mts`, `catalog/src/tck.mts`, `lib/generated-contracts.mts`).
+
+- `catalog/src/contracts.mts` defines the contract revisions.
+- `catalog/src/tck.mts` contains the matching conformance suites.
+- `lib/generated-contracts.mts` contains the generated TypeScript declarations.
+
+To reproduce the two revisions already recorded in the lock, use a sibling checkout with both commits available locally.
+
+```sh
+node scripts/pin-runtime.mts --source ../harness-spi \
+  --commit "$(node -p 'require("./runtime.lock.json").commit')" \
+  --catalog-commit "$(node -p 'require("./runtime.lock.json").catalog.commit')"
+node scripts/pin-runtime.mts --check
+npm run verify
+```
+
+For a full runtime upgrade, omit `--catalog-commit` to take all files from the same revision. Review new upstream imports and update the file list in `scripts/pin-runtime.mts` if needed.
+
 ```sh
 node scripts/pin-runtime.mts --source ../harness-spi --commit "$(git -C ../harness-spi rev-parse HEAD)"
 node scripts/pin-runtime.mts --check
@@ -45,5 +85,9 @@ npm run verify
 Review changes to interfaces, the tool count and policy before committing. Use `npm run build:studio` to refresh the packaged HTML from source. Keep the plugin manifests, launcher version, site metadata, changelog and examples synchronized.
 
 ## Release
+
+Before publishing, run `npm run setup:github` from the [Helms-AI checkout](https://github.com/Helms-AI/harness-spi-architect). This read-only check compares the Git origin with `site/deploy.config.json` before checking deployment secret names. Keep the repository URL in sync across the site and all three host manifests.
+
+Dependency sync selects the GitHub App for the repository owner and limits its token to this repository. If the app is unavailable, the workflow uses the GitHub Actions token to propose updates. Marketplace publishing uses a separate app.
 
 The [website](https://harness-spi-architect.helms.ai) uses the shared Helms UI, documentation and tokens. Check the preview and run the site checks before merging. Main triggers Cloudflare asset deployment and the shared marketplace workflow. Validate the vendored copy and marketplace checks before merging the distribution update. Confirm the published version, docs endpoints and clean MCP startup. See [installation](installation.md) for validation from a host.
