@@ -1,0 +1,183 @@
+name: sync-ryanhelms-deps
+
+on:
+  repository_dispatch:
+    types: [ryanhelms-package-published, helms-ai-package-published, harness-spi-published]
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: sync-ryanhelms-deps
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Helms-AI/harness-spi-architect' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SYNC_DIRS: ".,site"
+      COMMIT_MODE: "pr"
+      BRANCH: chore/sync-ryanhelms-deps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      # Events are wakeups only. Resolve the signed commit from the published main catalog.
+      - name: Reconcile published Harness SPI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/pin-runtime.mts --check
+          marker=$(gh api 'repos/Helms-AI/marketplace/contents/plugins/harness-spi/.vendored-from?ref=main' -H 'Accept: application/vnd.github.raw+json')
+          prefix=$(MARKER="$marker" node --input-type=module -e 'import {publication} from "./scripts/updates.mts"; console.log(publication(process.env.MARKER).prefix)')
+          repo=Helms-AI/harness-spi
+          sha=$(gh api "repos/$repo/commits/$prefix" --jq 'select(.commit.verification.verified == true) | .sha')
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$repo/compare/$sha...main" --jq .status | grep -Ex 'identical|ahead'
+          src=$(mktemp -d)
+          git init -q "$src"
+          git -C "$src" fetch --depth=1 "https://github.com/$repo.git" "$sha"
+          for file in package.json plugin.json; do git -C "$src" show "$sha:$file" > "$src/$file"; done
+          update=$(MARKER="$marker" SHA="$sha" SRC="$src" node --input-type=module <<'JS'
+          import {publication,planPin} from './scripts/updates.mts';
+          import {readFileSync} from 'node:fs';
+          const read = path => JSON.parse(readFileSync(path,'utf8'));
+          const {SRC,MARKER,SHA} = process.env;
+          console.log(planPin(read('runtime.lock.json'),publication(MARKER),SHA,read(SRC+'/package.json'),read(SRC+'/plugin.json')));
+          JS
+          )
+          if [[ "$update" == true ]]; then
+            node scripts/pin-runtime.mts --source "$src" --commit "$sha"
+            node scripts/pin-runtime.mts --source "$src" --commit "$sha" --lock-only
+            node scripts/pin-runtime.mts --check
+          fi
+
+      - name: Check shared packages
+        id: packages
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: node site/scripts/sync-ryanhelms-deps.mjs --dirs "$SYNC_DIRS" --scope @helms-ai --github-output "$GITHUB_OUTPUT"
+
+      - name: Refresh changed locks without lifecycle scripts
+        if: steps.packages.outputs.updated == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          for dir in . site; do
+            if ! git diff --quiet -- "$dir/package.json"; then
+              (cd "$dir" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+            fi
+          done
+
+      - name: Install locked Studio build inputs
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- runtime.lock.json package.json site/package.json && exit 0
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix site ci --ignore-scripts --no-audit --no-fund
+
+      - name: Prepare one patch release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --quiet -- runtime.lock.json package.json site/package.json && exit 0
+          base=$(git rev-parse HEAD)
+          previous=$(git ls-remote --heads origin "refs/heads/$BRANCH" | cut -f1)
+          date=$(date -u +%F)
+          if [[ -n "$previous" ]]; then
+            git fetch --depth=2 origin "$previous"
+            if [[ $(git log -1 --format=%s "$previous") == 'fix(deps): refresh Architect dependencies' && $(git rev-parse "$previous^") == "$base" ]]; then
+              date=$(git log -1 --format=%cs "$previous")
+            fi
+          fi
+          DATE="$date" node --input-type=module <<'JS'
+          import {stamp} from './scripts/updates.mts';
+          import {readFileSync} from 'node:fs';
+          const lock = JSON.parse(readFileSync('runtime.lock.json','utf8'));
+          console.log(stamp('.',process.env.DATE,'Refresh dependencies with Harness SPI '+lock.version+' ('+lock.commit.slice(0,12)+').'));
+          JS
+          npm run build:studio
+          git add -- studio/index.html runtime runtime.lock.json .forge/manifest.json .mcp.json .claude-plugin/plugin.json .antigravity-plugin/plugin.json .codex-plugin/plugin.json plugin.json capabilities.json operations.spec.json package*.json site/package*.json site/plugin.site.json CHANGELOG.md docs/log.md
+          git diff --cached --check
+          node scripts/check-lifecycle.mts
+          npm run check:rules
+          if [[ -n "$previous" ]] && git diff --cached --quiet "$previous" && [[ $(git rev-parse "$previous^") == "$base" ]]; then
+            head="$previous"
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'fix(deps): refresh Architect dependencies'
+            head=$(git rev-parse HEAD)
+          fi
+          printf 'head=%s\nbase=%s\nprevious=%s\n' "$head" "$base" "$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Mint repository-scoped App token
+        id: app
+        if: steps.release.outputs.head != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: Iv23likTK8TV55XKzwy1
+          private-key: ${{ secrets.HELMS_SITE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Reuse the App PR and require checks on this exact revision
+        if: steps.release.outputs.head != ''
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.release.outputs.head }}
+          BASE_SHA: ${{ steps.release.outputs.base }}
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+        run: |
+          set -euo pipefail
+          test "$COMMIT_MODE" = pr
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE_SHA"
+          pr=$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [[ -n "$pr" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$PREVIOUS" '.user.login == "helms-ai-site-sync[bot]" and .head.repo.full_name == $repo and .head.sha == $sha and .draft == false'
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr/commits" |
+              jq -se 'add | all(.[]; .author.login == "github-actions[bot]" or .author.login == "helms-ai-site-sync[bot]")'
+          elif [[ -n "$PREVIOUS" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&head=Helms-AI:$BRANCH" |
+              jq -e --arg sha "$PREVIOUS" 'any(.[]; .head.sha == $sha and .merged_at != null and .user.login == "helms-ai-site-sync[bot]")'
+          fi
+          if [[ "$PREVIOUS" != "$HEAD_SHA" ]]; then
+            GH_TOKEN="$APP_TOKEN" gh auth setup-git
+            GH_TOKEN="$APP_TOKEN" git push --force-with-lease="refs/heads/$BRANCH:$PREVIOUS" origin "$HEAD_SHA:refs/heads/$BRANCH"
+          fi
+          title='fix(deps): refresh Architect dependencies'
+          body='Reconciled the published Harness SPI marker and shared packages. Review the lock hashes, release metadata and checks for this revision.'
+          if [[ -z "$pr" ]]; then
+            url=$(GH_TOKEN="$APP_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body")
+            pr=${url##*/}
+          elif [[ "$PREVIOUS" != "$HEAD_SHA" ]]; then
+            GH_TOKEN="$APP_TOKEN" gh pr edit "$pr" --title "$title" --body "$body"
+          fi
+          for _ in {1..40}; do
+            gh pr view "$pr" --json state,isDraft,mergeStateStatus,reviewDecision,reviewRequests,latestReviews,headRefOid,baseRefOid,statusCheckRollup > "$RUNNER_TEMP/pr.json"
+            if node --input-type=module -e 'import {canMerge} from "./scripts/updates.mts";import {readFileSync} from "node:fs";process.exit(canMerge(JSON.parse(readFileSync(process.argv[1])),process.env.HEAD_SHA,process.env.BASE_SHA)?0:1)' "$RUNNER_TEMP/pr.json"; then
+              GH_TOKEN="$APP_TOKEN" gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::warning::PR $pr remains open for checks or review. The next reconciliation will retry."
