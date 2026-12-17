@@ -89,6 +89,11 @@ test('an immutable catalog pin replaces the catalog and its channel modules and 
   writeFileSync(join(source, 'catalog/src/marketplace-read.mts'), '// restored');
   rmSync(join(source, 'lib/generated-contracts.mts'));
   const incomplete = snapshot();
+  symlinkSync('../LICENSE', join(source, 'lib', 'bad-link'));
+  assert.match(pin('--source', source, '--commit', snapshot()).stderr, /Invalid upstream tree/);
+  rmSync(join(source, 'lib', 'bad-link'));
+  writeFileSync(join(source, 'package.json'), '{}');
+  assert.match(pin('--source', source, '--commit', snapshot()).stderr, /upstream package identity/);
 
   const original = readFileSync(lock, 'utf8');
   assert.match(pin(...baseFlags, '--catalog-commit', missingChannel).stderr, /Incomplete upstream catalog/);
@@ -96,6 +101,31 @@ test('an immutable catalog pin replaces the catalog and its channel modules and 
   assert.match(pin(...baseFlags, '--catalog-commit', git('write-tree')).stderr, /Expected a Git commit/);
   assert.match(pin(...flags, '--lock-only').stderr, /Bundled files differ from upstream/);
   assert.equal(readFileSync(lock, 'utf8'), original);
+  assert.equal(pin('--check').status, 0);
+
+  // A failed swap or lock publication must leave the old pin usable.
+  const fault = join(dir, 'fault.mjs');
+  writeFileSync(fault, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const rename = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      if (String(from).endsWith(process.env.FAIL_SOURCE)) throw new Error('fixture rename denied');
+      return rename(from, to);
+    };
+    syncBuiltinESMExports();
+  `);
+  for (const [request, suffix] of [[flags, '/new.lock'], [flags, '/runtime'], [baseFlags, '/new.lock']] as const) {
+    const failed = spawnSync(process.execPath, ['--import', fault, script, ...request], {
+      cwd: dir, encoding: 'utf8', env: { ...env, FAIL_SOURCE: suffix },
+    });
+    assert.match(failed.stderr, /fixture rename denied/);
+    assert.equal(readFileSync(lock, 'utf8'), original);
+    assert.equal(pin('--check').status, 0);
+  }
+  rmSync(lock);
+  assert.match(pin(...flags).stderr, /unlocked runtime/);
+  assert.equal(pin(...baseFlags, '--lock-only').status, 0);
   assert.equal(pin('--check').status, 0);
 
   const updated = pin(...flags);
@@ -126,6 +156,20 @@ test('runtime verification rejects extra files, links, changes and missing files
   const check = (): number | null =>
     spawnSync(process.execPath, [script, '--check'], { cwd: dir, stdio: 'ignore' }).status;
   assert.equal(check(), 0);
+  const lock = join(dir, 'runtime.lock.json');
+  const original = readFileSync(lock);
+  writeFileSync(lock, '{}');
+  assert.equal(check(), 1);
+  rmSync(lock);
+  symlinkSync('runtime/package.json', lock);
+  assert.equal(check(), 1);
+  rmSync(lock);
+  writeFileSync(lock, original);
+  const pkg = join(dir, 'runtime/package.json');
+  const metadata = readFileSync(pkg);
+  writeFileSync(pkg, '{}');
+  assert.equal(check(), 1);
+  writeFileSync(pkg, metadata);
   const extra = join(dir, 'runtime', 'extra.mts');
   writeFileSync(extra, 'export {};');
   assert.equal(check(), 1);

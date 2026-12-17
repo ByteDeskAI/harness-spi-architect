@@ -265,3 +265,21 @@ test('the kernel snapshots dense arrays but denies sparse, oversized or non-data
     assert.match(result.error.code, /INPUT|PAYLOAD|INVALID/);
   }
 });
+
+test('runtime policy validation handles incomplete callers and absent ports', async () => {
+  const invalid = JSON.parse('{"callers":null,"guards":null,"redactors":null}');
+  denied(await createKernel({ ...policy, ...invalid }, ports).invoke(request), 'INVALID_POLICY');
+  denied(await createKernel(policy, JSON.parse('{}')).invoke(request), 'MISSING_VALIDATOR');
+  const { contractVersion, ...channel } = policy;
+  assert.ok(contractVersion);
+  assert.ok(!('contractVersion' in createKernel(channel, ports).asProvider('host')));
+});
+test('deadline is checked before, after and between authorized stages', async (t) => {
+  for (const expire of [2, 3, 12]) {
+    let samples = 0;
+    const clock = t.mock.method(performance, 'now', () => (++samples >= expire ? 2000 : 0));
+    const result = await createKernel(policy, ports).invoke(request);
+    clock.mock.restore();
+    denied(result, 'TIMEOUT');
+  }
+});

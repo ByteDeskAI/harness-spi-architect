@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { ContractIR, IrType } from '../runtime/lib/codegen-core/ir.mts';
+import { SwiftTarget, swiftPackageName } from '../runtime/lib/codegen-core/targets/swift.mts';
+import { TypeScriptTarget } from '../runtime/lib/codegen-core/targets/ts.mts';
+import { BridgeTarget } from '../runtime/lib/codegen-core/targets/bridge.mts';
+import { GoTarget } from '../runtime/lib/codegen-core/targets/go.mts';
+import { PythonTarget } from '../runtime/lib/codegen-core/targets/py.mts';
+import { ContractCodegenEngine, renderTsType } from '../runtime/lib/codegen-core/index.mts';
+import { emitBuiltInContractsRegistryFile } from '../runtime/lib/spi-codegen/registry-emitter.mts';
+import { CONTRACTS } from '../runtime/catalog/src/contracts.mts';
 import {
   generateMcpServer,
   OperationSpecValidationError,
   runMcpServerRuntimeTck,
   validateOperationSpec,
 } from '../runtime/lib/codegen-core/mcp-server.mts';
-import type { ContractIR, IrType } from '../runtime/lib/codegen-core/ir.mts';
-import { SwiftTarget, swiftPackageName } from '../runtime/lib/codegen-core/targets/swift.mts';
-import { GoTarget } from '../runtime/lib/codegen-core/targets/go.mts';
-import { PythonTarget } from '../runtime/lib/codegen-core/targets/py.mts';
 
 const service = { name: 'weather', version: '1.0.0', toolPrefix: 'weather', description: 'Weather observations' };
 const operation = {
@@ -183,4 +188,72 @@ test('typed emitters preserve unusual wire names, tagged union declarations and 
   assert.equal(swiftPackageName('---'), 'SpiUnnamed');
   const empty = new SwiftTarget().emitBundle({ ...ir, operations: [] });
   assert.match(empty.files.find((f) => f.kind === 'provider')?.content ?? '', /public init\(\) \{\}/);
+  const sparse: ContractIR = {
+    ...ir,
+    models: [
+      ...ir.models,
+      { kind: 'open-enum', name: 'Region', values: ['east', 'west'] },
+      { kind: 'named-struct', name: 'Extras', fields: [], additionalProperties: text },
+      {
+        kind: 'named-struct',
+        name: 'Samples',
+        fields: [{ name: 'samples', required: true, type: { kind: 'list', elementType: unknown } }],
+      },
+    ],
+    tck: {
+      summary: 'No payload',
+      requiredFeatures: [],
+      fixtures: [{ id: 'clear', op: 'clear', params: {}, expectOk: true }],
+      negative: [],
+    },
+  };
+  assert.ok(
+    new SwiftTarget()
+      .emitBundle(sparse)
+      .files.some((f) => f.content.includes('clear') && f.path.toLowerCase().includes('mock'))
+  );
+  for (const target of [new GoTarget(), new TypeScriptTarget(), new PythonTarget(), new SwiftTarget()]) {
+    const { files } = target.emitBundle(sparse, { emitMocks: false, emitTests: false });
+    assert.ok(
+      files.some((file) => file.content.includes('Region')),
+      target.id
+    );
+    assert.ok(
+      files.every((file) => !file.path.includes('mock') && !file.path.includes('test')),
+      target.id
+    );
+  }
+  assert.ok(
+    new BridgeTarget().emitBundle({ ...ir, operations: [] }).files.some((f) => f.content.includes('ping'))
+  );
+});
+
+test('registry emission shares model declarations across contracts without declared error codes', (t) => {
+  const engine = ContractCodegenEngine.prototype;
+  const normalize = engine.normalize;
+  t.mock.method(
+    engine,
+    'normalize',
+    function (this: ContractCodegenEngine, ...args: Parameters<typeof normalize>): ContractIR {
+      const ir = normalize.apply(this, args);
+      return {
+        ...ir,
+        errors: [],
+        models: [
+          {
+            kind: 'tagged-union',
+            name: 'Alert',
+            discriminator: 'type',
+            variants: [{ tagValue: 'rain', type: { kind: 'primitive', primitive: 'string' } }],
+          },
+        ],
+      };
+    }
+  );
+  const generated = emitBuiltInContractsRegistryFile(CONTRACTS.slice(0, 2));
+  assert.equal(generated.match(/export type Alert =/g)?.length, 1);
+  assert.doesNotMatch(generated, /ErrorCode =/);
+  assert.match(renderTsType({ kind: 'inline-struct', fields: [], additionalProperties: false }), /^\{\s*\}$/);
+  const minimal = validateOperationSpec({ ...canonical, service: { ...service, description: undefined } });
+  assert.equal(minimal.service.summary, undefined);
 });

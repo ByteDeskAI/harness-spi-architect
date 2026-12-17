@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { FixtureRepo } from './fixture-repo.mts';
 import { checkGithubSecrets, cloudflareSecrets } from '../site/scripts/github-secrets.mts';
+import { setupGithubDeploy } from '../site/scripts/setup-github-deploy.mjs';
+import { spawnSync } from 'node:child_process';
 import {
   configureDeploy,
   renderDependabotConfig,
@@ -12,6 +14,8 @@ import {
 } from '../site/scripts/configure-deploy.mjs';
 import {
   validateDeployConfig,
+  validateDeployConfigAsync,
+  parseDependabotSecretRefs,
   extractRepoSlug,
   resolveVendorSecret,
 } from '../site/scripts/validate-deploy-config.mjs';
@@ -321,4 +325,88 @@ test('a dry run with no managed packages reports no update and leaves the manife
   assert.equal(result.status, 0, result.stderr);
   assert.match(r.read('result'), /^updated=false\ndirs=\n/);
   assert.equal(r.read('package.json'), original);
+});
+
+test('standalone deployment validation accepts complete offline metadata and diagnoses incomplete sites', async (t) => {
+  const r = new FixtureRepo(t),
+    siteDir = r.root;
+  const run = (...args: string[]) =>
+    r.run('site/scripts/validate-deploy-config.mjs', ['--site-dir', siteDir, ...args], '', {
+      PATH: siteDir + ':' + process.env.PATH,
+    });
+  assert.throws(() => setupGithubDeploy({ ...{ write: true }, siteDir }), /read-only/);
+  assert.equal(setupGithubDeploy({ siteDir, dryRun: true }).settingsUrl, null);
+  assert.equal((await validateDeployConfigAsync({ siteDir })).ok, false);
+  r.put('deploy.config.json', { configured: false });
+  assert.match(run('--unknown', '--allow-template', '--json').stdout, /"templateMode": true/);
+  r.put('package.json', { dependencies: deps });
+  r.put('.npmrc', registry);
+  r.put('.rules/config.json', { hub: { name: 'rulebook-global-hub' } });
+  r.put('.github/workflows/vendor.yml', 'app-private-key: ${{ secrets.UNKNOWN }}');
+  assert.equal(resolveVendorSecret(siteDir), null);
+  r.put('.github/workflows/vendor.yml', 'app-private-key: ${{ secrets.APP_PRIVATE_KEY }}');
+  assert.equal(resolveVendorSecret(siteDir), 'APP_PRIVATE_KEY');
+  r.put(
+    'gh',
+    `#!/bin/sh
+case "$2" in
+graphql) echo User;;
+*) printf '%s\\n' ${[...cloudflareSecrets, 'APP_PRIVATE_KEY', 'PACKAGE_READ'].join(' ')};;
+esac`
+  );
+  const opts = { siteDir, pluginName: 'tools', repository: repo };
+  configureDeploy(opts);
+  r.put('.github/dependabot.yml', 'password: ${{ secrets.PACKAGE_READ }}');
+  assert.deepEqual(parseDependabotSecretRefs(join(siteDir, '.github/dependabot.yml')), ['PACKAGE_READ']);
+  const good = run('--check-github', '--skip-docs');
+  assert.equal(good.status, 0, good.stderr + good.stdout);
+  assert.equal(r.run('site/scripts/setup-github-deploy.mjs', ['--site-dir', siteDir, '--dry-run']).status, 0);
+  r.put('gh', '#!/bin/sh\necho invalid');
+  const failed = run('--check-secrets');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr + failed.stdout, /setup:github/);
+  assert.match(renderDependabotConfig({ githubPackageDirs: ['/ui'], hasRootPackageJson: false }), /\/ui/);
+  assert.throws(
+    () => configureDeploy({ dryRun: true, pluginName: 'tools', repoRoot: siteDir, repository: repo }),
+    /repository-relative/
+  );
+});
+test('nested sites without root dependencies validate missing parents and fall back to local paths', (t) => {
+  const r = new FixtureRepo(t);
+  r.put('site/.npmrc', registry);
+  r.put('site/package.json', {});
+  r.git('remote', 'add', 'origin', 'https://sample.invalid/org/pkg');
+  const siteDir = join(r.root, 'site');
+  const result = configureDeploy({ siteDir, repoRoot: r.root, pluginPath: '/' });
+  assert.match(result.config.pluginName, /^architect-case-/);
+  assert.equal(result.config.orgDeps.commitMode, 'pr');
+  assert.equal(validateDeployConfig({ siteDir }).ok, false);
+  const invalid = r.run('site/scripts/configure-deploy.mjs', ['--site-dir', siteDir, '--unknown']);
+  assert.equal(invalid.status, 1);
+  r.put('site/deploy.config.json', { sitePath: 'site', orgDeps: { dirs: ['site'] } });
+  const sync = spawnSync(process.execPath, [resolve('site/scripts/sync-ryanhelms-deps.mjs'), '--dry-run'], {
+    cwd: siteDir,
+    env: r.env,
+    encoding: 'utf8',
+  });
+  assert.equal(sync.status, 0, sync.stderr);
+  const rules = spawnSync(process.execPath, [resolve('site/scripts/check-rules.mjs')], {
+    cwd: siteDir,
+    env: r.env,
+    encoding: 'utf8',
+  });
+  assert.equal(rules.status, 1);
+});
+test('staged parity checks understand plugin paths, missing metadata and template versions', (t) => {
+  const r = new FixtureRepo(t);
+  const staged = (files: string) =>
+    r.run('site/scripts/check-docs-precommit.mjs', ['--unknown', '--staged-files', files]);
+  r.put('site/deploy.config.json', { configured: true, pluginPath: '..' });
+  r.put('site/scripts/validate-deploy-config.mjs', "console.log('valid')");
+  assert.equal(staged('docs/log.md').status, 0);
+  assert.equal(staged('lib/a.mts').status, 1);
+  r.put('.claude-plugin/plugin.json', { version: '1.0.0' });
+  r.put('site/plugin.site.json', { version: '__VERSION__' });
+  assert.equal(staged('site/plugin.site.json').status, 0);
+  assert.equal(staged('docs/log.md').status, 0);
 });

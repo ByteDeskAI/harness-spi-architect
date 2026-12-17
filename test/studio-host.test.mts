@@ -152,4 +152,55 @@ test('Studio host navigates evidence, package callers, governance previews and f
   }
   click('button.reference');
   assert.ok(document.querySelector('#panel input'));
+  const paths = ['a.ts', 'b.ts', 'c.ts'];
+  send({
+    structuredContent: {
+      ...empty,
+      files: paths.map((path) => ({ path, language: 'TypeScript', lines: 1 })),
+      recommendations: report.recommendations,
+      cycles: paths.map((path) => [path]),
+      cycleReviews: paths
+        .slice(0, 2)
+        .map((path, index) => ({
+          members: [path],
+          containsStaticCycle: false,
+          typeImports: index ? [ev] : [],
+          dynamicImports: [],
+        })),
+      edges: [{ from: 'a.ts', kind: 'unresolved', to: 'unknown', line: 1 }],
+    },
+  });
+  tab('Review');
+  assert.match(text(), /Requires dynamic imports/);
+  assert.match(text(), /Check type-only imports/);
+  tab('Contracts');
+  assert.doesNotMatch(text(), /Source evidence/);
+  tab('Map');
+  assert.equal(document.querySelector('input')?.placeholder, 'Filter by path');
+});
+
+import { spawnSync } from 'node:child_process';
+test('Studio reports malformed snapshots and missing shells without connecting to a host', () => {
+  for (const [value, expected] of [
+    ['null', /Open Studio/],
+    ['{}', /does not match/],
+    ['{', /incomplete/],
+    ['missing', /Studio is missing/],
+  ] as const) {
+    const script = `
+ import {JSDOM} from 'jsdom';
+ import {readFileSync} from 'node:fs';
+ const {window}=new JSDOM(readFileSync('../studio/shell.html','utf8').replace('<!--DATA-->',${JSON.stringify(value === 'missing' ? '' : placeholder.replace('null', value))}),{url:'https://example.org/'});
+ const {document,HTMLElement,HTMLButtonElement,localStorage}=window;
+ Object.assign(globalThis,{window,document,HTMLElement,HTMLButtonElement});
+ Object.defineProperty(globalThis,'localStorage',{value:localStorage,configurable:true});
+ try{await import('../studio/main.ts');console.log(document.body.textContent)}catch(error){console.log(error.message)}
+ window.close();`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: 'site',
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, expected);
+  }
 });
