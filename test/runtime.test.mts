@@ -1,15 +1,28 @@
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { CONTRACTS } from '../runtime/catalog/src/contracts.mts';
 import { TCK_SUITES } from '../runtime/catalog/src/tck.mts';
 import { emitBuiltInContractsRegistryFile } from '../runtime/lib/spi-codegen/registry-emitter.mts';
 
 const root = resolve(import.meta.dirname, '..');
 const script = 'scripts/pin-runtime.mts';
+
+// During coverage the runner owns these copies until it verifies their bytes.
+function pinDirectory(t: TestContext, name: 'catalog' | 'integrity'): string {
+  const root = process.env.ARCHITECT_TEST_PINS;
+  if (root) {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    return dir;
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'architect-' + name + '-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 test('the complete bundled Harness SPI file set matches the SHA-256 lock offline', () => {
   const output = execFileSync(process.execPath, [script, '--check'], { cwd: root, encoding: 'utf8' });
@@ -45,11 +58,10 @@ test('the update command requires both an explicit source checkout and an immuta
 });
 
 test('an immutable catalog pin replaces the catalog and its channel modules and rejects incomplete updates', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'architect-catalog-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = pinDirectory(t, 'catalog');
   const source = join(dir, 'upstream');
   const lock = join(dir, 'runtime.lock.json');
-  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+  const env = { NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE, PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
   for (const item of [script, 'runtime', 'runtime.lock.json']) {
     cpSync(join(root, item), join(dir, item), { recursive: true });
   }
@@ -107,8 +119,7 @@ test('an immutable catalog pin replaces the catalog and its channel modules and 
 });
 
 test('runtime verification rejects extra files, links, changes and missing files in an isolated copy', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'architect-integrity-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = pinDirectory(t, 'integrity');
   for (const item of [script, 'runtime', 'runtime.lock.json']) {
     cpSync(join(root, item), join(dir, item), { recursive: true });
   }

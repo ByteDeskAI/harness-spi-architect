@@ -166,3 +166,53 @@ test('honors workspace paths, linked sources and ignored files', t => {
   writeFileSync(join(ws.root, '.gitignore'), 'src/order.mts\n');
   assert.throws(() => extract(ws, args), /excluded/u);
 });
+
+test('rejects ambiguous signatures, unsafe literals and excessive complexity before drafting', (t) => {
+  const ws = project(t, '');
+  const declare = (fields: string) => 'export async function total(p: {' + fields + '}): Promise<{ok:boolean}> {}';
+  for (const text of [
+    ...[
+      'readonly {}',
+      'readonly Array<number>',
+      'readonly number',
+      'Box<number>',
+      '42',
+      'number[][][][][][][]',
+      'number & string',
+      'null | null',
+      "'has spaces'",
+      'Array<'.repeat(9) + 'number' + '>'.repeat(9),
+      'string b:string',
+    ].map((type) => declare('a:' + type)),
+    declare(''),
+    declare('1:number'),
+    declare(Array.from({ length: 129 }, (_, i) => 'f' + i + ':string').join(';')),
+    declare('a:number').replace('p:', 'this:'),
+    declare('a:string').replace('async ', 'async\n'),
+    '}',
+    '(',
+    "'unfinished",
+    '`dynamic ${value}`',
+    'x;'.repeat(50001),
+  ]) {
+    writeFileSync(ws.path(args.source), text);
+    assert.throws(() => extract(ws, args), /Unsupported TypeScript declaration/, text.slice(0, 80));
+  }
+});
+test('nested and nullable types produce distinct synthetic examples', (t) => {
+  const ws = project(t, '');
+  for (const type of [
+    "| 'yes' | 'no' | null",
+    '{key:string,choice?:string}',
+    '{key:string,choice?:string}[]',
+    'Array<number|null>',
+  ]) {
+    writeFileSync(
+      ws.path(args.source),
+      'const escaped = "a\\"b"; export async function total(p: {field:' + type + '}): Promise<{ok:boolean}> {}'
+    );
+    const result = extract(ws, args);
+    assert.equal(result.spec.fixtures.length, 2);
+    assert.notDeepEqual(result.spec.fixtures[0], result.spec.fixtures[1]);
+  }
+});

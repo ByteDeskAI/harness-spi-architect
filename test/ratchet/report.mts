@@ -50,7 +50,32 @@ function profile(item: unknown): item is Profiler.ScriptCoverage {
     )
   );
 }
-export async function aggregate(dir: string, suite: string): Promise<CoverageMap> {
+export function verifiedCopy(root: string, source: string, relative = source): string {
+  const copy = join(realpathSync(root), relative);
+  assert(lstatSync(copy).isFile() && realpathSync(copy) === copy, 'Linked copy ' + source);
+  assert(readFileSync(copy).equals(readFileSync(source)), 'Source bytes differ for ' + source);
+  return copy;
+}
+
+export function mergeProfiles(
+  code: string,
+  scripts: Profiler.ScriptCoverage[]
+): Profiler.ScriptCoverage | undefined {
+  // Node appends a sourceURL after stripping TypeScript. The V8 merger keys
+  // functions by both offsets, so verified copies at different paths would
+  // otherwise split the module range while combining its child functions.
+  for (const script of scripts) {
+    const module = script.functions[0];
+    const root = module?.ranges[0];
+    if (module?.functionName !== '' || root?.startOffset !== 0) continue;
+    if (root.endOffset === code.length + ('\n\n//# sourceURL=' + script.url).length) {
+      root.endOffset = code.length;
+    }
+  }
+  return mergeScriptCovs(scripts);
+}
+
+export async function aggregate(dir: string, suite: string, pins: string): Promise<CoverageMap> {
   const buckets = new Map<string, Profiler.ScriptCoverage[]>();
   const native = new Map<string, Profiler.ScriptCoverage[]>();
   const site = JSON.parse(readFileSync('site/coverage/coverage-final.json', 'utf8')) as unknown;
@@ -74,9 +99,12 @@ export async function aggregate(dir: string, suite: string): Promise<CoverageMap
     native.set(file, bucket);
     buckets.set(pathToFileURL(file).href, bucket);
     if (file.startsWith('runtime/')) {
-      const copy = join(realpathSync(suite), file.slice(8));
-      assert(readFileSync(copy).equals(readFileSync(file)), 'Runtime bytes differ for ' + file);
-      buckets.set(pathToFileURL(copy).href, bucket);
+      buckets.set(pathToFileURL(verifiedCopy(suite, file, file.slice(8))).href, bucket);
+    }
+    if (file === 'scripts/pin-runtime.mts') {
+      for (const name of ['catalog', 'integrity']) {
+        buckets.set(pathToFileURL(verifiedCopy(join(pins, name), file)).href, bucket);
+      }
     }
   }
   for (const file of readdirSync(dir)) {
@@ -95,7 +123,7 @@ export async function aggregate(dir: string, suite: string): Promise<CoverageMap
     const source = readFileSync(file, 'utf8');
     const code = /\.[cm]?ts$/.test(file) ? stripTypeScriptTypes(source) : source;
     const url = pathToFileURL(file).href;
-    const coverage = mergeScriptCovs(scripts) ?? {
+    const coverage = mergeProfiles(code, scripts) ?? {
       url,
       functions: [
         {

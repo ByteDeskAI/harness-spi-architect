@@ -245,3 +245,23 @@ test('a stalled isolated transport cannot return a result after timeout', async 
   denied(await kernel.invoke(request), 'TIMEOUT');
   assert.equal(aborted, true);
 });
+
+test('the kernel snapshots dense arrays but denies sparse, oversized or non-data values', async () => {
+  const kernel = createKernel(policy, ports);
+  const call = (extra: unknown) => {
+    const params = { ...request.params, extra };
+    return kernel.invoke({ ...request, params });
+  };
+  assert.ok((await call([{ value: null }, true])).ok);
+  for (const value of [
+    new Date(),
+    new Array(2),
+    [, 1],
+    { [Symbol('key')]: true },
+    Array.from({ length: 100001 }, () => 0),
+  ]) {
+    const result = await call(value);
+    assert.ok(!result.ok);
+    assert.match(result.error.code, /INPUT|PAYLOAD|INVALID/);
+  }
+});
