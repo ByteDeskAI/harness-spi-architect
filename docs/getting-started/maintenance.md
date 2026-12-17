@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-17T19:55:00Z"
-stale_after: "2027-06-17T19:55:00Z"
+  at: "2026-12-17T20:38:00Z"
+stale_after: "2027-06-17T20:38:00Z"
 ---
 
 ## Automated dependency updates
@@ -33,6 +33,18 @@ npm run validate
 The verification sequence checks Rulebook projections, deployment settings, types, Studio, tests and the static site. The staged installation test launches MCP from the files that ship, without fetching a framework or executing the scanned application. The site compares tool names and access descriptions with the CLI.
 
 Run strict validation at the checkout root and on the staged plugin. This repository sets `claudeShim` to `rules` in `.rules/config.json`. Rulebook generates the project import of `AGENTS.md` in `.claude/rules/rulebook-agent-instructions.md`. Keep those development instructions outside the marketplace package. Use `node .rules/sync.mjs` to regenerate them.
+
+## Coverage ratchet
+
+Run `npm run coverage` from the repository root after installing both sets of dependencies. `npm run verify` and the CI plugin job run this same gate. Keep `origin/main` up to date or set `COVERAGE_BASE` to a local Git ref. The comparison includes tracked edits and new, unignored source files since the merge base.
+
+Use Node 24, Git, Python 3, Go and Swift 6. The test runner fetches a fixed Harness SPI test revision from GitHub into a temporary directory. For an offline run, set `ARCHITECT_SPI_GIT` to a local Harness SPI Git repository containing that revision. The suite runs against a copy of the bundled runtime, checks source bytes before combining profiles and never builds a package from the workspace being analyzed.
+
+The report combines Node V8 profiles mapped to executable syntax with the site's Vitest report. It inventories the plugin, embedded runtime, Studio, examples, site sources and maintenance scripts, including unexecuted files. See `coverage/ratchet.json` for exact counters, changed paths and failures, and `coverage/coverage-final.json` for file details. The separate site thresholds still apply.
+
+- The gate reads `.coverage-thresholds.json`. It checks lines, statements, functions and branches independently before rounding. Each metric needs 90% coverage on changed executable units. A metric with no changed units displays N/A.
+- Production changes must raise each metric below 95% by the smaller of 0.5 percentage points and ten units divided by its current total. At or above 95%, the metric must hold steady or improve. Other changes also cannot lower coverage.
+- The first CI run can initialize a missing baseline. Subsequent runs reject changes to the committed thresholds. A separate main-only job commits improved counts after the plugin job succeeds. It skips stale revisions and unchanged values and never force-pushes. Refresh your local main before starting another branch.
 
 ## Check staged changes with Plugin Forge
 

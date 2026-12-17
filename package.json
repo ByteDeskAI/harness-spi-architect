@@ -21,15 +21,21 @@
     "site:test": "npm --prefix site run typecheck && npm --prefix site test && npm --prefix site run build",
     "typecheck": "tsc --noEmit && tsc -p studio/tsconfig.json --noEmit",
     "build:studio": "node studio/build.mts",
-    "verify": "npm run check:rules && npm run validate:deploy && npm run typecheck && npm run build:studio && npm test && npm run site:test"
+    "coverage": "node test/ratchet/run.mts",
+    "verify": "npm run check:rules && npm run typecheck && npm --prefix site run typecheck && npm run coverage && npm run site:build"
   },
   "bin": {
     "spi-architect": "scripts/architect.mts"
   },
   "devDependencies": {
+    "@bcoe/v8-coverage": "1.0.2",
     "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@types/istanbul-lib-coverage": "2.0.6",
     "@types/node": "^26.6.12",
+    "ast-v8-to-istanbul": "0.3.12",
     "esbuild": "^0.25.0",
+    "istanbul-lib-coverage": "3.2.2",
+    "rollup": "4.70.2",
     "typescript": "^7.0.2"
   }
 }
