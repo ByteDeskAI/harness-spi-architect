@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- [Architect 0.7.1](getting-started/maintenance.md) — Refresh dependencies with Harness SPI 0.16.1 (d94f3737e332).
+
 - Added [documentation validation](getting-started/maintenance.md#automated-dependency-updates) before dependency PR publication and grouped same-day updates.
 
 - Documented [automated dependency updates](getting-started/maintenance.md#automated-dependency-updates), published runtime verification and the checks required for a patch release.

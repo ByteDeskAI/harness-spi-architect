@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "headline": "Try a replacement before you switch",
   "summary": "Find where your code calls a provider. Generate a typed interface, check what data crosses the boundary and compare the replacement with the original.",
   "marketplace": "Helms-AI/marketplace",
@@ -182,6 +182,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-17",
+      "summary": "Refresh dependencies with Harness SPI 0.16.1 (d94f3737e332)."
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-17",
