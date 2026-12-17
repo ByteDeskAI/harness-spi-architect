@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (2026-12-17)
+
+- Refresh dependencies with Harness SPI 0.16.1 (d94f3737e332).
+
 ## 0.7.0 (2026-12-17)
 
 - Embed Harness SPI 0.16.1 with repository and release read contracts, plugin lifecycle 0.2 and the original lifecycle 0.1 channel. Keep channel definitions, conformance suites and generated types together during catalog updates.
