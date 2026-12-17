@@ -185,7 +185,7 @@
     {
       "version": "0.7.0",
       "date": "2026-12-17",
-      "summary": "Inspect marketplace repository and release contracts and both plugin lifecycle channels offline. The maintenance guide explains how dependency updates reach a patch release."
+      "summary": "Inspect marketplace repository and release contracts and both plugin lifecycle channels offline. The maintenance guide covers dependency checks and release documentation validation."
     },
     {
       "version": "0.6.0",

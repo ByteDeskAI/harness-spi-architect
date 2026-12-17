@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-17T16:45:00Z"
-stale_after: "2027-06-17T16:45:00Z"
+  at: "2026-12-17T19:55:00Z"
+stale_after: "2027-06-17T19:55:00Z"
 ---
 
 ## Automated dependency updates
@@ -16,7 +16,7 @@ The `sync-ryanhelms-deps` workflow runs at 07:00 UTC daily, on manual dispatch f
 
 For Harness SPI the job reads `plugins/harness-spi/.vendored-from` from `Helms-AI/marketplace` on `main`. It resolves the commit in `Helms-AI/harness-spi`, checks GitHub signature verification, main ancestry and both source manifests, then runs the [pin tool](#upgrade-harness-spi) for a newer stable release. Older publications leave the runtime untouched. A changed commit at the same version, a split catalog pin or a lock mismatch requires maintainer review.
 
-A change prepares one patch release, including Studio and both lockfiles. The site sync App reuses `chore/sync-ryanhelms-deps`. The workflow only attempts a squash merge while the generated head and base are current, CI, site build and Forge checks pass, and no review is outstanding or blocking. A timeout leaves the PR open for the next run. If checks fail, inspect the PR before retrying. Only a merged release reaches the normal deployment and marketplace workflows.
+A change prepares one patch release, including Studio and both lockfiles. Before pushing, the job validates the release documentation. Updates published on the same day share one heading in the documentation log. The site sync App reuses `chore/sync-ryanhelms-deps`. The workflow only attempts a squash merge while the generated head and base are current, CI, site build and Forge checks pass, and no review is outstanding or blocking. A timeout leaves the PR open for the next run. If checks fail, inspect the PR before retrying. Only a merged release reaches the normal deployment and marketplace workflows.
 
 ## Local checks
 
