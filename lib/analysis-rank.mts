@@ -87,7 +87,7 @@ function integrationCandidates(signals: readonly Integration[], existing: Readon
 
 interface Target {
   readonly callers: Map<string, Evidence>;
-  readonly go: boolean;
+  readonly group: string | undefined;
 }
 
 export function rank({ declarations, integrations, edges, cycleReviews }: RankingInput): ContractCandidate[] {
@@ -107,15 +107,17 @@ export function rank({ declarations, integrations, edges, cycleReviews }: Rankin
   }
   const inbound = new Map<string, Target>();
   for (const edge of edges) {
-    if (edge.kind !== 'local' || !productionFile(edge.from) || fixture.test(edge.to)) continue;
-    if (!inbound.has(edge.to)) inbound.set(edge.to, { callers: new Map(), go: edge.from.endsWith('.go') });
-    inbound.get(edge.to)?.callers.set(goPackagePath(edge.from) ?? edge.from, {
+    const source = edge.swiftTarget?.path ?? goPackagePath(edge.from);
+    if (edge.kind !== 'local' || !productionFile(edge.from) || fixture.test(edge.to) || (source && fixture.test(source))) continue;
+    const group = edge.swiftTarget ? 'Swift target' : source ? 'Go package' : undefined;
+    if (!inbound.has(edge.to)) inbound.set(edge.to, { callers: new Map(), group });
+    inbound.get(edge.to)?.callers.set(source ?? edge.from, {
       file: edge.from, line: edge.line, symbol: edge.specifier ?? edge.to,
     });
   }
   const ids = new Set(results.map(item => item.id));
-  for (const [file, { callers, go }] of inbound) {
-    const name = go ? (file === '.' ? 'root' : file) : file.slice(0, -posix.extname(file).length);
+  for (const [file, { callers, group: unit }] of inbound) {
+    const name = unit ? (file === '.' ? 'root' : file) : file.slice(0, -posix.extname(file).length);
     const stem = name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').slice(-44).replace(/^-|-$/gu, '');
     const base = 'local/module-' + (stem || 'service');
     let id = base + '@1';
@@ -130,7 +132,7 @@ export function rank({ declarations, integrations, edges, cycleReviews }: Rankin
       : cycle.containsStaticCycle ? 'Trace the static cycle and isolate a stable interface before changing callers.'
       : cycle.typeImports.length ? 'Check the type-only edges before inferring a runtime cycle.'
       : 'This cycle depends on dynamic imports. Check when they run before changing the boundary.';
-    const label = go ? 'Go package' : 'file';
+    const label = unit ?? 'file';
     const count = callers.size + ' importing ' + label + (callers.size === 1 ? '' : 's');
     const group = cycle?.members;
     const examples = [...callers].sort(([a], [b]) => Number(group?.includes(b) ?? false) - Number(group?.includes(a) ?? false));

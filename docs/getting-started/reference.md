@@ -6,11 +6,13 @@ status: stable
 tags: [harness-spi-architect, reference]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T08:45:00Z"
-stale_after: "2027-06-13T08:45:00Z"
+  at: "2026-12-17T15:15:00Z"
+stale_after: "2027-06-17T15:15:00Z"
 ---
 
 From a checkout use `node scripts/architect.mts <command> --root <directory>`. For MCP, prefix the command with `architect_` and pass the same JSON object. The server selects the workspace. Run `help` for full JSON schemas, or inspect `operations.spec.json` for the canonical OperationSpec v1 contract of all 20 local `architect_*` tools. The MCP profile is a minimum grant. Set `HARNESS_SPI_ARCHITECT_READ_ONLY=true` to strip and block write `architect_*` tools regardless of profile. See [how the profiles work](security.md).
+
+Architect 0.6.0 adds [static Swift and SwiftPM analysis](analysis.md#trace-a-swift-package) to the existing inspection commands. Check `serverInfo.version` at MCP initialization and confirm expected Swift files in the analysis. A scan without supported source files or with only Swift package manifests cannot pass governance.
 
 For [reviewed source imports](analysis.md), repeat `--reviewed-source <sha256>:<relative-path>` with `analyze`, `map`, `assess`, `design`, `studio` or `govern`. For MCP, supply those options when starting `mcp`. Requests cannot change this selection. The server passes it only to those six inspection commands. Each scan verifies the approved bytes again.
 
