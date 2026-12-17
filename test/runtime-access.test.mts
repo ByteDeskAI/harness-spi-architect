@@ -46,3 +46,24 @@ test('embedded CLI catalog registration replaces IDs and removes configured entr
   assert.ok((await run('catalog-remove', 'demo')).ok);
   assert.doesNotMatch(r.read('config.json'), /demo/);
 });
+
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+test('importing the embedded CLI without an entry script leaves control and stdout with the caller', (t) => {
+  const repo = new FixtureRepo(t);
+  const uri = pathToFileURL(resolve('runtime/scripts/harness-spi.mts')).href;
+  const script = `
+    import { executeCliArgv } from ${JSON.stringify(uri)};
+    const outcome = await executeCliArgv(['--help']);
+    console.log(JSON.stringify({ kind: outcome.kind, code: outcome.exitCode }));
+  `;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    cwd: repo.root,
+    env: repo.env,
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout), { kind: 'help', code: 0 });
+});

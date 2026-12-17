@@ -57,6 +57,24 @@ export function verifiedCopy(root: string, source: string, relative = source): s
   return copy;
 }
 
+export function mergeProfiles(
+  code: string,
+  scripts: Profiler.ScriptCoverage[]
+): Profiler.ScriptCoverage | undefined {
+  // Node appends a sourceURL after stripping TypeScript. The V8 merger keys
+  // functions by both offsets, so verified copies at different paths would
+  // otherwise split the module range while combining its child functions.
+  for (const script of scripts) {
+    const module = script.functions[0];
+    const root = module?.ranges[0];
+    if (module?.functionName !== '' || root?.startOffset !== 0) continue;
+    if (root.endOffset === code.length + ('\n\n//# sourceURL=' + script.url).length) {
+      root.endOffset = code.length;
+    }
+  }
+  return mergeScriptCovs(scripts);
+}
+
 export async function aggregate(dir: string, suite: string, pins: string): Promise<CoverageMap> {
   const buckets = new Map<string, Profiler.ScriptCoverage[]>();
   const native = new Map<string, Profiler.ScriptCoverage[]>();
@@ -105,7 +123,7 @@ export async function aggregate(dir: string, suite: string, pins: string): Promi
     const source = readFileSync(file, 'utf8');
     const code = /\.[cm]?ts$/.test(file) ? stripTypeScriptTypes(source) : source;
     const url = pathToFileURL(file).href;
-    const coverage = mergeScriptCovs(scripts) ?? {
+    const coverage = mergeProfiles(code, scripts) ?? {
       url,
       functions: [
         {

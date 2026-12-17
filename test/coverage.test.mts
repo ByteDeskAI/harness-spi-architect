@@ -227,3 +227,34 @@ test('isolated pin scripts must match the tracked bytes before profile aggregati
   symlinkSync(resolve(script), copy);
   assert.throws(() => verifiedCopy(repo.root, script), /Linked/);
 });
+
+import { mergeProfiles } from './ratchet/report.mts';
+import type { Profiler } from 'node:inspector';
+
+test('a longer path to identical TypeScript cannot split module execution counts', () => {
+  const code = 'if (main) { run(); }';
+  function execution(url: string, main: boolean): Profiler.ScriptCoverage {
+    const endOffset = code.length + '\n\n//# sourceURL='.length + url.length;
+    return {
+      scriptId: '1',
+      url,
+      functions: [{
+        functionName: '',
+        isBlockCoverage: true,
+        ranges: [
+          { startOffset: 0, endOffset, count: 1 },
+          ...(main ? [] : [{ startOffset: code.indexOf('{'), endOffset: code.length, count: 0 }]),
+        ],
+      }],
+    };
+  }
+  const merged = mergeProfiles(code, [
+    execution('file:///short/main.mts', false),
+    execution('file:///longer/path/main.mts', true),
+  ]);
+  assert.equal(merged?.functions.length, 1);
+  assert.deepEqual(merged.functions[0]?.ranges, [
+    { startOffset: 0, endOffset: code.length, count: 2 },
+    { startOffset: code.indexOf('{'), endOffset: code.length, count: 1 },
+  ]);
+});

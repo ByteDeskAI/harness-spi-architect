@@ -29,15 +29,6 @@ try {
   suite = runtimeSuite(profiles);
   const map = await aggregate(profiles, suite, pins);
   writeFileSync('coverage/coverage-final.json', JSON.stringify(map));
-  // Compare missed counters across the two platforms before promotion.
-  for (const file of map.files()) {
-    const { s, b } = map.fileCoverageFor(file);
-    const missed = [
-      ...Object.keys(s).filter(key => !s[key]).map(key => 's' + key),
-      ...Object.entries(b).flatMap(([key, values]) => values.flatMap((v,i) => v > 0 ? [] : ['b' + key + '.' + i])),
-    ];
-    if (missed.length) console.log('Uncovered', file.slice(process.cwd().length + 1), missed.join(','));
-  }
   gate(map, base);
 } finally {
   rmSync(pins, { recursive: true, force: true });
