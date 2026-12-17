@@ -9,7 +9,7 @@
       "total": 15238
     },
     "statements": {
-      "covered": 16788,
+      "covered": 16789,
       "total": 17124
     },
     "functions": {
@@ -17,7 +17,7 @@
       "total": 2106
     },
     "branches": {
-      "covered": 15807,
+      "covered": 15809,
       "total": 16613
     }
   }
