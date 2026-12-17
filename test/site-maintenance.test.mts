@@ -311,3 +311,14 @@ test('site validator reports parent version drift and configuration errors throu
   assert.equal(report.status, 1);
   assert.match(report.stdout, /"ok": false/);
 });
+
+test('a dry run with no managed packages reports no update and leaves the manifest intact', (t) => {
+  const r = new FixtureRepo(t);
+  r.put('deploy.config.json', { orgDeps: {} });
+  r.put('package.json', { dependencies: { react: '19.0.0' } });
+  const original = r.read('package.json');
+  const result = r.run('site/scripts/sync-ryanhelms-deps.mjs', ['--dry-run', '--github-output', 'result']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(r.read('result'), /^updated=false\ndirs=\n/);
+  assert.equal(r.read('package.json'), original);
+});

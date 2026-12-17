@@ -34,6 +34,11 @@
   ],
   "capabilities": [
     {
+      "kind": "deploy",
+      "name": "spi-probe.yml",
+      "summary": "Confirm GitHub App delivery from Harness SPI without updating dependencies."
+    },
+    {
       "kind": "skill",
       "name": "harness-spi-architect",
       "summary": "Guide a coding harness through discovery, planning, verification and rollback."
