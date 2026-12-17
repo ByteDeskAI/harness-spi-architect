@@ -231,3 +231,91 @@ test('rewrites multi-symbol and aliased named imports with leading block comment
   assert.equal(ws.read('checkout.mts'), consumerBefore);
   assert.equal(runCheckout(), '$750');
 });
+
+test('migration accepts only import preambles and refuses corrupt rollback instructions', (t) => {
+  const ws = exampleWorkspace(t);
+  const file = ws.path('checkout.mts');
+  const original = ws.read('checkout.mts');
+  for (const prefix of ['/* start\n*/ run()', '/* ok */ run()', 'const live=true', 'import bad']) {
+    fs.writeFileSync(file, prefix + '\n' + original);
+    assert.throws(() => plan(ws, example), /leading/);
+  }
+  for (const names of ['', 'quote as 1', 'other']) {
+    fs.writeFileSync(file, original.replace('quote', names));
+    assert.throws(() => plan(ws, example), /import/);
+  }
+  const preamble = [
+    '#!/usr/bin/env node',
+    '/* header',
+    ' */ // end',
+    "'use strict';",
+    '// utilities',
+    '',
+    "import './side.mts';",
+    'import {',
+    ' more',
+    "} from './utils.mts';",
+    '',
+  ].join('\n');
+  const text = preamble + original.replace('{ quote }', '{ other, quote }');
+  fs.writeFileSync(file, text);
+  setup(ws);
+  assert.throws(() => plan(ws, example), /exists|installed|migration/i);
+  assert.throws(() => switchProvider(ws, 'pricing', 'other'), /Select/);
+  assert.deepEqual(switchProvider(ws, 'pricing', 'baseline').files, []);
+  const record = '.harness-spi/pricing/receipt.json';
+  const raw = ws.read(record);
+  const receipt: unknown = JSON.parse(raw);
+  assert.ok(receipt && typeof receipt === 'object' && 'slots' in receipt && Array.isArray(receipt.slots));
+  for (const update of [
+    { version: 2 },
+    { binding: 'invalid' },
+    { slots: {} },
+    { inputs: {} },
+    { slots: [{ index: -1 }] },
+    { original: [] },
+  ]) {
+    fs.writeFileSync(ws.path(record), JSON.stringify({ ...receipt, ...update }, null, 2) + '\n');
+    assert.throws(() => status(ws, 'pricing'), /receipt|slot/i);
+  }
+  const slot: unknown = receipt.slots[0];
+  assert.ok(slot && typeof slot === 'object');
+  for (const change of [{ index: 5 }, { before: 'modified' }]) {
+    fs.writeFileSync(
+      ws.path(record),
+      JSON.stringify({ ...receipt, slots: [{ ...slot, ...change }] }, null, 2) + '\n'
+    );
+    assert.deepEqual(status(ws, 'pricing').drift, ['checkout.mts']);
+  }
+  fs.writeFileSync(ws.path(record), raw);
+  fs.appendFileSync(ws.path('legacy.mts'), '\n');
+  fs.appendFileSync(ws.path('.harness-spi/pricing/port.mts'), '\n');
+  fs.writeFileSync(file, ws.read('checkout.mts').replace("import { other } from './legacy.mts';", ''));
+  assert.deepEqual(status(ws, 'pricing').drift, [
+    'provider sources',
+    '.harness-spi/pricing/port.mts',
+    'checkout.mts',
+  ]);
+});
+
+test('generated validators handle nullable array elements inferred from successive samples', () => {
+  const spec = validateSpec({
+    ...example,
+    fixtures: [[], [], [1, null], [null, 2], [3]].map((values) => ({ input: { values }, output: { ok: true } })),
+  });
+  const files = generate(spec, 'baseline');
+  assert.match(files.map((f) => f.content).join('\n'), /number \| null/);
+  for (const inputs of [[{}], [{ a: 1 }, { b: 2 }]]) {
+    assert.throws(
+      () => validateSpec({ ...example, fixtures: inputs.map((input) => ({ input, output: { ok: true } })) }),
+      /field|shapes/
+    );
+  }
+  const baseline = validateSpec({
+    name: 'pricing',
+    symbol: 'quote',
+    source: 'legacy.mts',
+    fixtures: example.fixtures,
+  });
+  assert.throws(() => generate(baseline, 'candidate'), /candidate/);
+});

@@ -151,7 +151,7 @@ test('site metadata resolves fallback sources and explicit release overrides', (
 });
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 test('a fresh CI checkout bootstraps exact counts and cannot replace a trusted baseline', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ratchet-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -210,4 +210,20 @@ test('a baseline-only promotion needs no release edits and cannot mask a public 
   assert.deepEqual(change.publicCodeFiles, ['lib/analysis.mts']);
   assert.ok(change.missingDocsParity);
   assert.deepEqual(change.docsFiles, []);
+});
+
+import { verifiedCopy } from './ratchet/report.mts';
+import { FixtureRepo } from './fixture-repo.mts';
+
+test('isolated pin scripts must match the tracked bytes before profile aggregation', t => {
+  const repo = new FixtureRepo(t);
+  const script = 'scripts/pin-runtime.mts';
+  const copy = join(repo.root, script);
+  repo.put(script, '// changed');
+  assert.throws(() => verifiedCopy(repo.root, script), /bytes differ/);
+  repo.put(script, readFileSync(script));
+  assert.equal(verifiedCopy(repo.root, script), realpathSync(copy));
+  unlinkSync(copy);
+  symlinkSync(resolve(script), copy);
+  assert.throws(() => verifiedCopy(repo.root, script), /Linked/);
 });
