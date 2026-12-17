@@ -1,0 +1,28 @@
+name: Receive SPI probe
+run-name: SPI probe ${{ github.event.client_payload.probe_id }}
+on:
+  repository_dispatch:
+    types: [harness-spi-probe]
+
+permissions: {}
+
+jobs:
+  receipt:
+    if: github.repository == 'Helms-AI/harness-spi-architect' && github.event.sender.id == 368353601
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate App identity and destination
+        shell: bash
+        run: |
+          probe=$(jq -er --arg target "$GITHUB_REPOSITORY" '
+            . as $event |
+            .action == "harness-spi-probe" and
+            .sender.id == 368353601 and .sender.type == "Bot" and
+            .sender.login == "helms-ai-site-sync[bot]" and
+            .client_payload.source == "Helms-AI/harness-spi" and
+            .client_payload.target == $target and
+            (.client_payload.probe_id | test("\\A[1-9][0-9]*-[1-9][0-9]*\\z"))
+            | if . then $event.client_payload.probe_id else false end
+          ' "$GITHUB_EVENT_PATH")
+          echo "Validated App delivery to $GITHUB_REPOSITORY ($probe)" | tee -a "$GITHUB_STEP_SUMMARY"

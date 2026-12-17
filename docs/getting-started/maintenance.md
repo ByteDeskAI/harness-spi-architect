@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-17T20:38:00Z"
-stale_after: "2027-06-17T20:38:00Z"
+  at: "2026-12-17T21:45:00Z"
+stale_after: "2027-06-17T21:45:00Z"
 ---
 
 ## Automated dependency updates
@@ -113,3 +113,9 @@ Before publishing, run `npm run setup:github` from the [Helms-AI checkout](https
 Dependency sync selects the GitHub App for the repository owner and limits its token to this repository. If the app is unavailable, the workflow uses the GitHub Actions token to propose updates. Marketplace publishing uses a separate app.
 
 The [website](https://harness-spi-architect.helms.ai) uses the shared Helms UI, documentation and tokens. Check the preview and run the site checks before merging. Main triggers Cloudflare asset deployment and the shared marketplace workflow. Validate the vendored copy and marketplace checks before merging the distribution update. Confirm the published version, docs endpoints and clean MCP startup. See [installation](installation.md) for validation from a host.
+
+## Test SPI delivery
+
+Run [Probe SPI delivery](https://github.com/Helms-AI/harness-spi/actions/workflows/probe-spi.yml) on `main` in Harness SPI. It requests a separate App token with Contents write access for each consumer and sends one `harness-spi-probe` event to each. The run ID and attempt identify the pair of receipts.
+
+The Receive SPI probe workflow checks the App bot identity, source, destination and probe ID. It needs no checkout, secrets or repository permissions. Find the matching ID in the Actions run title and summary. This event cannot start a dependency update or publish a release. Use the separate replay workflow to exercise dependency changes in disposable checkouts.
