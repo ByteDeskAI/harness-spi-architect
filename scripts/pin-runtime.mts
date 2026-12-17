@@ -10,15 +10,16 @@ import { parseArgs } from 'node:util';
 const root = resolve(import.meta.dirname, '..');
 const runtime = join(root, 'runtime');
 const lock = join(root, 'runtime.lock.json');
-const paths = [
-  'LICENSE', 'package.json', 'plugin.json', 'lib', 'server/handler.mts', 'server/node-server.mts',
-  'server/writable-store.mts', 'catalog/src/contracts.mts', 'catalog/src/kernel-tck.mts',
-  'catalog/src/messaging-v110.mts', 'catalog/src/messaging-v120.mts', 'catalog/src/rulebook-v010.mts',
-  'catalog/src/tck.mts', 'catalog/src/wakeup.mts', 'scripts/harness-spi.mts', 'assets/studio.html',
-];
-// The specification, conformance suite and generated declarations form one unit.
+// Keep channel definitions and their fixtures on the same revision as both registries.
 const catalogPaths: readonly string[] = [
   'catalog/src/contracts.mts', 'catalog/src/tck.mts', 'lib/generated-contracts.mts',
+  'catalog/src/lifecycle.mts', 'catalog/src/marketplace-read.mts',
+];
+const paths = [
+  'LICENSE', 'package.json', 'plugin.json', 'lib', 'server/handler.mts', 'server/node-server.mts',
+  'server/writable-store.mts', ...catalogPaths, 'catalog/src/kernel-tck.mts',
+  'catalog/src/messaging-v110.mts', 'catalog/src/messaging-v120.mts', 'catalog/src/rulebook-v010.mts',
+  'catalog/src/wakeup.mts', 'scripts/harness-spi.mts', 'assets/studio.html',
 ];
 interface RuntimeFile {
   readonly path: string;

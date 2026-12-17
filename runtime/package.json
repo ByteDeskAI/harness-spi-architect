@@ -1,6 +1,6 @@
 {
   "name": "harness-spi",
-  "version": "0.13.0",
+  "version": "0.16.1",
   "private": true,
   "type": "module",
   "description": "Open Service Provider Interface (SPI) & HTTP-discoverable strict TypeScript IoC/DI framework, SDK, TCK, and MCP Apps Studio for AI coding harness plugins.",
@@ -45,15 +45,23 @@
     "build": "npm run build:contracts && npm run build:catalog && npm run build:studio",
     "serve": "node scripts/harness-spi.mts serve",
     "test": "node --test test/*.test.mts",
-    "verify": "npm run typecheck && npm run build && npm test"
+    "verify": "npm run typecheck && npm run build && npm run test:coverage",
+    "test:coverage": "node test/coverage.mts"
   },
   "engines": {
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "@bcoe/v8-coverage": "1.0.2",
     "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@types/istanbul-lib-coverage": "2.0.6",
+    "@types/jsdom": "21.1.7",
     "@types/node": "^26.6.12",
+    "ast-v8-to-istanbul": "0.3.12",
     "esbuild": "^0.25.0",
+    "istanbul-lib-coverage": "3.2.2",
+    "jsdom": "26.1.0",
+    "rollup": "4.70.2",
     "typescript": "^7.0.2"
   }
 }

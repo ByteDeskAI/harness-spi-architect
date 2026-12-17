@@ -181,8 +181,7 @@ function resolveModuleFilePath(moduleUrl: string): string {
   return moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : path.resolve(moduleUrl);
 }
 
-function isDirectEntrypoint(moduleUrl: string): boolean {
-  const argv1 = process.argv[1];
+export function isDirectEntrypoint(moduleUrl: string, argv1: string | undefined = process.argv[1]): boolean {
   if (!argv1) return false;
   let modulePath: string;
   try {

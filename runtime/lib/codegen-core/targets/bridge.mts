@@ -168,35 +168,165 @@ pub struct ${p}BridgeInfo;
 function emitSwiftBridge(ir: ContractIR): string {
   const cid = ir.contract.id;
   const p = ir.contract.pascalName;
-  return `// Tier-A ~60-LOC Swift CLI Bridge Kernel for ${cid} (v${ir.contract.version})
+  return String.raw`// Tier-A Swift 6 CLI Bridge for ${cid} (v${ir.contract.version})
 import Foundation
 
 public enum ${p}Bridge {
     public static let contractId = ${JSON.stringify(cid)}
 
-    public static func invoke(op: String, paramsJson: String = "{}") throws -> String {
+    public enum InvocationError: LocalizedError {
+        case launch(executable: String, reason: String)
+        case readFailed(String)
+        case nonzeroExit(status: Int32, stdout: String, stderr: String)
+        case invalidUTF8
+        case invalidJSON
+
+        public var errorDescription: String? {
+            switch self {
+            case let .launch(bin, reason): return "Could not launch \(bin): \(reason)"
+            case let .readFailed(reason): return "Could not read CLI output: \(reason)"
+            case let .nonzeroExit(status, output, diagnostics):
+                return "CLI exited with status \(status): \(diagnostics.isEmpty ? output : diagnostics)"
+            case .invalidUTF8: return "CLI output is not valid UTF-8"
+            case .invalidJSON: return "CLI output is not valid JSON"
+            }
+        }
+    }
+
+    private static func executable(_ bin: String, path: String) throws(InvocationError) -> URL {
+        if bin.contains("/") { return URL(fileURLWithPath: bin) }
+        for directory in path.split(separator: ":", omittingEmptySubsequences: false) {
+            let url = URL(fileURLWithPath: String(directory), isDirectory: true).appendingPathComponent(bin)
+            if FileManager.default.isExecutableFile(atPath: url.path) { return url }
+        }
+        throw .launch(executable: bin, reason: "Executable not found on PATH")
+    }
+
+    private struct CapturedOutput {
+        private(set) var stdout = Data()
+        private(set) var stderr = Data()
+
+        // Read whichever pipe is ready until both reach EOF, then wait for the child.
+        init(output: Pipe, diagnostics: Pipe) throws {
+            let handles = [output.fileHandleForReading, diagnostics.fileHandleForReading]
+            var streams = handles.map { pollfd(fd: $0.fileDescriptor, events: Int16(POLLIN), revents: 0) }
+            while streams.contains(where: { $0.fd >= 0 }) {
+                guard poll(&streams, nfds_t(handles.count), -1) >= 0 else {
+                    if errno == EINTR { continue }
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+                }
+                for index in streams.indices where streams[index].revents != 0 {
+                    let data = handles[index].availableData
+                    if data.isEmpty { streams[index].fd = -1 }
+                    else if index == 0 { stdout.append(data) }
+                    else { stderr.append(data) }
+                }
+            }
+        }
+    }
+
+    public static func invoke(op: String, paramsJson: String = "{}") throws(InvocationError) -> String {
+        let environment = ProcessInfo.processInfo.environment
+        let bin = environment["HARNESS_SPI_BIN"] ?? "harness-spi"
         let proc = Process()
-        let bin = ProcessInfo.processInfo.environment["HARNESS_SPI_BIN"] ?? "harness-spi"
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        proc.arguments = [bin, "invoke", contractId, op, "--params", paramsJson, "--json"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        try proc.run()
+        proc.executableURL = try executable(bin, path: environment["PATH"] ?? "/usr/bin:/bin")
+        proc.arguments = ["invoke", contractId, op, "--params", paramsJson, "--json"]
+        let output = Pipe()
+        let diagnostics = Pipe()
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = output
+        proc.standardError = diagnostics
+        do { try proc.run() }
+        catch { throw .launch(executable: bin, reason: error.localizedDescription) }
+
+        let captured: CapturedOutput
+        do { captured = try CapturedOutput(output: output, diagnostics: diagnostics) }
+        catch {
+            proc.terminate()
+            proc.waitUntilExit()
+            throw .readFailed(error.localizedDescription)
+        }
         proc.waitUntilExit()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8) ?? "{}"
+        let data = captured.stdout
+        guard proc.terminationReason == .exit, proc.terminationStatus == 0 else {
+            throw .nonzeroExit(
+                status: proc.terminationStatus,
+                stdout: String(decoding: data, as: UTF8.self),
+                stderr: String(decoding: captured.stderr, as: UTF8.self)
+            )
+        }
+        guard let text = String(data: data, encoding: .utf8) else { throw .invalidUTF8 }
+        guard (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else {
+            throw .invalidJSON
+        }
+        return text
+    }
+
+    private struct Request: Decodable {
+        let id: String
+        let op: String?
+
+        private enum CodingKeys: CodingKey { case id, op }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            op = try? fields.decode(String.self, forKey: .op)
+        }
+    }
+
+    private enum Reply {
+        case success(String)
+        case failure(code: String, message: String)
+
+        func encode(id: String, provider: String) throws -> Data {
+            let encoder = JSONEncoder()
+            func quoted(_ value: String) throws -> String {
+                String(decoding: try encoder.encode(value), as: UTF8.self)
+            }
+            let header = try #"{"spi":"0.2","id":\#(quoted(id)),"provider":\#(quoted(provider)),"#
+            let body: String
+            switch self {
+            case let .success(json):
+                body = #""ok":true,"result":\#(json)}"#
+            case let .failure(code, message):
+                body = try #""ok":false,"error":{"code":\#(quoted(code)),"message":\#(quoted(message))}}"#
+            }
+            return Data((header + body + "\n").utf8)
+        }
+    }
+
+    private static func dispatch(_ op: String?, line: String, handler: (String) -> String?) -> Reply {
+        guard let op, !op.isEmpty else {
+            return .failure(code: "INVALID_REQUEST", message: "Invalid request")
+        }
+        if op == "spi.ping" { return .success(#"{"pong":true}"#) }
+        guard let json = handler(line) else {
+            return .failure(code: "UNSUPPORTED_OP", message: "Unsupported op")
+        }
+        // Validate and compact the handler's single JSON value before framing it as NDJSON.
+        do {
+            let value = try JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed)
+            let data = try JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)
+            return .success(String(decoding: data, as: UTF8.self))
+        } catch {
+            return .failure(code: "INTERNAL", message: "Invalid handler result")
+        }
     }
 
     public static func runStdio(providerId: String, handler: (String) -> String?) {
-        while let line = readLine(), !line.trimmingCharacters(in: .whitespaces).isEmpty {
-            if line.contains("\\"spi.ping\\"") {
-                print("{\\"spi\\":\\"0.2\\",\\"id\\":\\"ping\\",\\"ok\\":true,\\"provider\\":\\"\\(providerId)\\",\\"result\\":{\\"pong\\":true}}")
-            } else if let resJson = handler(line) {
-                print("{\\"spi\\":\\"0.2\\",\\"id\\":\\"req\\",\\"ok\\":true,\\"provider\\":\\"\\(providerId)\\",\\"result\\":\\(resJson)}")
-            } else {
-                print("{\\"spi\\":\\"0.2\\",\\"id\\":\\"req\\",\\"ok\\":false,\\"provider\\":\\"\\(providerId)\\",\\"error\\":{\\"code\\":\\"UNSUPPORTED_OP\\",\\"message\\":\\"Unsupported op\\"}}")
+        let decoder = JSONDecoder()
+        while let line = readLine() {
+            if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            let request = try? decoder.decode(Request.self, from: Data(line.utf8))
+            let reply = dispatch(request?.op, line: line, handler: handler)
+            do {
+                let frame = try reply.encode(id: request?.id ?? "parse-error", provider: providerId)
+                try FileHandle.standardOutput.write(contentsOf: frame)
+            } catch {
+                FileHandle.standardError.write(Data("Could not write SPI response: \(error)\n".utf8))
+                return
             }
-            fflush(stdout)
         }
     }
 }

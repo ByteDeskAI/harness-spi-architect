@@ -44,7 +44,7 @@ test('the update command requires both an explicit source checkout and an immuta
   }
 });
 
-test('an immutable catalog pin replaces only the three catalog files and rejects incomplete updates', t => {
+test('an immutable catalog pin replaces the catalog and its channel modules and rejects incomplete updates', t => {
   const dir = mkdtempSync(join(tmpdir(), 'architect-catalog-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const source = join(dir, 'upstream');
@@ -66,16 +66,20 @@ test('an immutable catalog pin replaces only the three catalog files and rejects
   git('init', '-q', '--object-format=sha1');
   const base = snapshot();
   const baseFlags = ['--source', source, '--commit', base];
-  const catalog = ['catalog/src/contracts.mts', 'catalog/src/tck.mts', 'lib/generated-contracts.mts'];
+  const catalog = ['catalog/src/lifecycle.mts', 'catalog/src/marketplace-read.mts', 'catalog/src/contracts.mts', 'catalog/src/tck.mts', 'lib/generated-contracts.mts'];
   const untouched = 'lib/container.mts';
   writeFileSync(join(source, untouched), 'This change must stay upstream.');
   for (const file of catalog) writeFileSync(join(source, file), '// New catalog: ' + file);
   const revision = snapshot();
   const flags = [...baseFlags, '--catalog-commit', revision];
+  rmSync(join(source, 'catalog/src/marketplace-read.mts'));
+  const missingChannel = snapshot();
+  writeFileSync(join(source, 'catalog/src/marketplace-read.mts'), '// restored');
   rmSync(join(source, 'lib/generated-contracts.mts'));
   const incomplete = snapshot();
 
   const original = readFileSync(lock, 'utf8');
+  assert.match(pin(...baseFlags, '--catalog-commit', missingChannel).stderr, /Incomplete upstream catalog/);
   assert.match(pin(...baseFlags, '--catalog-commit', incomplete).stderr, /Incomplete upstream catalog/);
   assert.match(pin(...baseFlags, '--catalog-commit', git('write-tree')).stderr, /Expected a Git commit/);
   assert.match(pin(...flags, '--lock-only').stderr, /Bundled files differ from upstream/);
@@ -125,4 +129,41 @@ test('runtime verification rejects extra files, links, changes and missing files
   assert.equal(check(), 1);
   rmSync(file);
   assert.equal(check(), 1);
+});
+
+test('the verified runtime exposes matching marketplace and lifecycle channels to offline callers', () => {
+  const channels = [
+    ['marketplace-repository@0.1', '0.1.0', ['resolve-ref', 'read-file']],
+    ['marketplace-release@0.1', '0.1.0', ['find-release', 'read-asset']],
+    ['plugin-lifecycle@0.2', '0.2.0', ['inspect', 'diff', 'plan', 'adopt', 'repair', 'prepare-release', 'apply', 'verify-release']],
+  ] as const;
+  const listing = execFileSync(process.execPath, ['scripts/architect.mts', 'catalog'], { cwd: root, encoding: 'utf8' });
+  for (const [id, version, operations] of channels) {
+    const contract = CONTRACTS.find(item => item.id === id);
+    assert.equal(contract?.version, version, id);
+    assert.deepEqual(Object.keys(contract?.operations ?? {}).sort(), [...operations].sort());
+    assert.equal(TCK_SUITES[id]?.version, version);
+    assert.equal(TCK_SUITES[id]?.contract, id);
+    assert.ok(listing.includes(JSON.stringify(id)));
+  }
+  assert.ok(CONTRACTS.some(item => item.id === 'plugin-lifecycle@0.1'));
+});
+
+test('Swift packages emitted by the embedded SPI retain test-to-library edges under static analysis', async t => {
+  const { SpiCodegenProfile } = await import('../runtime/lib/spi-codegen/profile.mts');
+  const { analyze } = await import('../lib/analysis.mts');
+  const { Workspace } = await import('../lib/workspace.mts');
+  const dir = mkdtempSync(join(tmpdir(), 'architect-swift-catalog-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ws = new Workspace(dir);
+  const contract = CONTRACTS.find(item => item.id === 'marketplace-repository@0.1');
+  assert.ok(contract);
+  const { coreBundle } = new SpiCodegenProfile().generateForTarget(contract, TCK_SUITES[contract.id], 'swift');
+  const files = coreBundle.files.filter(file => file.path.endsWith('.swift'));
+  ws.commit(files.map(file => ({ file: file.path, before: null, after: file.content })));
+  const scan = analyze(dir);
+  assert.deepEqual(scan.languages, ['Swift']);
+  assert.deepEqual(scan.warnings, []);
+  assert.equal(scan.files.length, files.length);
+  assert.ok(scan.edges.some(edge => edge.from.startsWith('Tests/') && edge.kind === 'local' && edge.to.startsWith('Sources/')));
 });

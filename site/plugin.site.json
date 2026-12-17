@@ -1,7 +1,7 @@
 {
   "name": "harness-spi-architect",
   "displayName": "Harness SPI Architect",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "headline": "Try a replacement before you switch",
   "summary": "Find where your code calls a provider. Generate a typed interface, check what data crosses the boundary and compare the replacement with the original.",
   "marketplace": "Helms-AI/marketplace",
@@ -71,7 +71,7 @@
     {
       "kind": "MCP",
       "name": "architect_catalog",
-      "summary": "List the bundled SPI contracts and operations offline."
+      "summary": "List bundled contracts offline, including marketplace repository and release reads and both plugin lifecycle channels."
     },
     {
       "kind": "MCP",
@@ -151,7 +151,7 @@
     {
       "kind": "MCP",
       "name": "spi_codegen",
-      "summary": "Generate a contract SDK and conformance suite for TypeScript, Python, Go or the CLI bridge. Requires full access."
+      "summary": "Generate a contract SDK and conformance suite for TypeScript, Python, Go, Swift or the CLI bridge. Requires full access."
     }
   ],
   "quickstart": [
@@ -182,6 +182,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.7.0",
+      "date": "2026-12-17",
+      "summary": "Inspect marketplace repository and release contracts and both plugin lifecycle channels offline."
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-17",
