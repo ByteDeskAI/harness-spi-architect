@@ -319,3 +319,22 @@ test('generated validators handle nullable array elements inferred from successi
   });
   assert.throws(() => generate(baseline, 'candidate'), /candidate/);
 });
+
+test('nested fixture merging preserves null-only fields and rejects incompatible leaf types', () => {
+  const fixtures = [
+    { values: [1], empty: null },
+    { values: [2, null], empty: null },
+  ].map((input) => ({ input, output: { ok: true } }));
+  const source = generate(validateSpec({ ...example, fixtures }), 'baseline')
+    .map((f) => f.content)
+    .join('\n');
+  assert.match(source, /=== null/);
+  assert.match(source, /number \| null/);
+  for (const value of ['text', [1], { n: 2 }]) {
+    assert.throws(
+      () =>
+        validateSpec({ ...example, fixtures: [1, value].map((n) => ({ input: { n }, output: { ok: true } })) }),
+      /shapes/
+    );
+  }
+});
