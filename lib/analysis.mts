@@ -1,3 +1,4 @@
+import { SwiftPackages, type SwiftFileInfo } from './analysis-swift.mts';
 import { productionFile, rank } from './analysis-rank.mts';
 import { parseDeclarations, type Declarations } from './declarations.mts';
 import { ContractEvidence, type ContractSite } from './contract-evidence.mts';
@@ -6,7 +7,7 @@ import { GoPackages, goPackagePath } from './analysis-go.mts';
 import { dependency, framework, integration, references, type DependencyEdge, type IntegrationType } from './analysis-languages.mts';
 export type { DependencyEdge } from './analysis-languages.mts';
 
-export interface SourceFile { readonly path: string; readonly language: string; readonly lines: number }
+export interface SourceFile extends SwiftFileInfo { readonly path: string; readonly language: string; readonly lines: number }
 export interface Evidence { readonly file: string; readonly line: number; readonly symbol: string }
 export interface Integration extends IntegrationType { readonly evidence: readonly Evidence[] }
 export interface ContractCandidate {
@@ -65,9 +66,9 @@ export interface GovernanceReport {
 }
 interface Signal extends IntegrationType { readonly evidence: Evidence[] }
 
-// Go files contribute imports to a package. Retain the original file and line on every public edge.
-function graphSource(file: string): string {
-  return goPackagePath(file) ?? file;
+// Group module dependencies while retaining the actual evidence file and line.
+function graphSource(edge: DependencyEdge): string {
+  return edge.swiftTarget?.path ?? goPackagePath(edge.from) ?? edge.from;
 }
 
 // Strongly connected components give one actionable group per dependency cycle cluster.
@@ -76,7 +77,7 @@ function cycleGroups(edges: readonly DependencyEdge[]): string[][] {
   const incoming = new Map<string, Set<string>>();
   for (const edge of edges) {
     if (edge.kind !== 'local') continue;
-    const from = graphSource(edge.from);
+    const from = graphSource(edge);
     const { to } = edge;
     if (!outgoing.has(from)) outgoing.set(from, new Set());
     if (!incoming.has(to)) incoming.set(to, new Set());
@@ -116,7 +117,7 @@ function reviewCycles(edges: readonly DependencyEdge[], cycles: readonly string[
   const types = cycles.map((): Evidence[] => []);
   for (const edge of edges) {
     if (!(edge.dynamic || edge.typeOnly) || edge.kind !== 'local') continue;
-    const source = membership.get(graphSource(edge.from));
+    const source = membership.get(graphSource(edge));
     if (source !== undefined && source === membership.get(edge.to)) {
       const target = edge.dynamic ? dynamic : types;
       target[source]?.push({ file: edge.from, line: edge.line, symbol: edge.to });
@@ -149,14 +150,14 @@ function render(edges: readonly DependencyEdge[], integrations: readonly Integra
   function priority(edge: DependencyEdge): number {
     if (!productionFile(edge.from)) return 3;
     if (edge.kind !== 'local') return 2;
-    return cyclic.has(graphSource(edge.from)) && cyclic.has(edge.to) ? 0 : 1;
+    return cyclic.has(graphSource(edge)) && cyclic.has(edge.to) ? 0 : 1;
   }
   const ordered = edges.map(edge => ({ edge, order: priority(edge) })).sort((a, b) => a.order - b.order);
   for (const { edge } of ordered) {
     if (links.size >= 80) break;
     const arrow = edge.kind === 'local' ? ' -->' : ' -.->';
     const label = edge.targetOnly ? '|' + edge.targetOnly + '| ' : edge.dynamic ? '|dynamic| ' : edge.typeOnly ? '|type only| ' : ' ';
-    links.add('  ' + node(graphSource(edge.from)) + arrow + label + node(edge.to, edge.kind));
+    links.add('  ' + node(graphSource(edge)) + arrow + label + node(edge.to, edge.kind));
   }
   if (!links.size) node('No import edges detected');
   const context = ['flowchart LR', '  app["Application"]'];
@@ -173,6 +174,10 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const paths = new Set(snapshot.sources.map(source => source.path));
   const packages = new GoPackages(snapshot.sources);
   const warnings = new Set(snapshot.warnings);
+  const swift = new SwiftPackages(snapshot, warnings);
+  if (!snapshot.sources.some(source => source.path !== source.swiftManifest)) {
+    warnings.add('No supported source files were analyzed beyond package metadata');
+  }
   let declarations: Declarations | null = null;
   try { declarations = parseDeclarations(snapshot.capabilitiesText); }
   catch { warnings.add('Invalid capabilities.json. Unable to inspect contract declarations'); }
@@ -187,16 +192,18 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
   const evidence: Evidence[] = [];
   const signals = new Map<string, Signal>();
   for (const source of snapshot.sources) {
-    const lines = source.text.split(/\r?\n/u);
+    const isSwift = source.language === 'Swift';
+    const lines = source.text.split(isSwift ? /\r\n?|\n/u : /\r?\n/u);
     languages.add(source.language);
-    files.push({ path: source.path, language: source.language, lines: lines.length - (lines.at(-1) === '' ? 1 : 0) });
+    files.push({ ...swift.info(source), path: source.path, language: source.language, lines: lines.length - (lines.at(-1) === '' ? 1 : 0) });
     const observe = (line: string, number: number): void => sites.observe(source.path, line, number);
-    for (const ref of references(source, lines, warnings, observe)) {
+    const refs = isSwift ? swift.references(source) : references(source, lines, warnings, observe);
+    for (const ref of refs) {
       if (evidence.length >= 10_000) { warnings.add('Reference limit reached'); break; }
       const location: Evidence = { file: source.path, line: ref.line, symbol: ref.specifier };
       evidence.push(location);
       if (!ref.call) {
-        const edge = dependency(source, ref, paths, packages, snapshot.targets);
+        const edge = ref.resolved ?? dependency(source, ref, paths, packages, snapshot.targets);
         if (edge.targetOnly) targetOnly[edge.targetOnly]++;
         if (edge.targetOnly === 'protected') warnings.add('Protected targets matched by path only. Their outgoing imports were not scanned');
         if (edge.kind === 'unresolved') {
@@ -204,12 +211,14 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
           unresolved[reason]++;
           if (reason === 'excluded') warnings.add('Excluded paths limit import coverage');
           if (reason === 'missing') warnings.add('Some imports have no matching target in the source inventory');
-          if (reason === 'unsupported' && edge.specifier) warnings.add('Unsupported package exports limit import coverage');
+          if (reason === 'unsupported' && edge.specifier) warnings.add(isSwift
+            ? 'Unsupported SwiftPM dependency limits module resolution' : 'Unsupported package exports limit import coverage');
         }
         edges.push(edge);
-        const detected = framework(ref.specifier);
+        const detected = isSwift ? undefined : framework(ref.specifier);
         if (detected) frameworks.add(detected);
       }
+      if (isSwift) continue;
       const match = integration(ref);
       if (!match) continue;
       if (match.kind === 'process' && ref.call) processCalls.push(location);
@@ -235,7 +244,7 @@ export function analyze(root: string, options: ScanOptions = {}): Analysis {
 }
 
 function matchesTarget(edge: DependencyEdge, pattern: string): boolean {
-  if (pathMatches(edge.to, pattern)) return true;
+  if (pathMatches(edge.to, pattern) || (edge.swiftPackage && pathMatches(edge.swiftPackage, pattern))) return true;
   if (!edge.specifier) return false;
   // A directory glob such as pkg/** includes the package itself as well as its descendants.
   return pathMatches(edge.specifier, pattern) || (pattern.endsWith('/**') &&
@@ -246,13 +255,24 @@ function matchesTarget(edge: DependencyEdge, pattern: string): boolean {
 export function checkGovernance(analysis: Analysis, rules: readonly DependencyRule[]): GovernanceReport {
   if (!Array.isArray(rules) || rules.length > 128) throw new Error('Expected up to 128 dependency rules');
   const violations: DependencyViolation[] = [];
-  const review = analysis.reviewedSources ? { reviewedSources: analysis.reviewedSources, warnings: analysis.warnings } : {};
+  const swiftNames = new Map<string, string>();
+  for (const { swiftTarget } of analysis.files) if (swiftTarget) swiftNames.set(swiftTarget.path, swiftTarget.name);
+  const incomplete = analysis.truncated && (!analysis.files.length || analysis.languages.includes('Swift')
+    || analysis.warnings.some(message => message.includes('Swift')));
+  const review = {
+    ...(analysis.reviewedSources ? { reviewedSources: analysis.reviewedSources } : {}),
+    ...(analysis.reviewedSources || incomplete ? { warnings: analysis.warnings } : {}),
+  };
   for (const rule of rules) {
     if (!rule || typeof rule.from !== 'string' || typeof rule.to !== 'string'
       || !validGlob(rule.from) || (rule.to !== '.' && !validGlob(rule.to))
       || (rule.reason !== undefined && typeof rule.reason !== 'string')) throw new Error('Invalid dependency rule');
     for (const edge of analysis.edges) {
-      if (!pathMatches(edge.from, rule.from) || !matchesTarget(edge, rule.to)) continue;
+      const owner = edge.swiftTarget;
+      const from = pathMatches(edge.from, rule.from) || (owner && (pathMatches(owner.name, rule.from)
+        || pathMatches(owner.path, rule.from) || (rule.from.endsWith('/**') && pathMatches(owner.path + '/', rule.from))));
+      const target = edge.kind === 'local' && /\.swift$/iu.test(edge.from) && swiftNames.get(edge.to);
+      if (!from || !(matchesTarget(edge, rule.to) || (target && pathMatches(target, rule.to)))) continue;
       if (violations.length >= 1_000) return { ...review, ok: false, violations, truncated: true };
       violations.push({ ...edge, reason: rule.reason ?? 'Forbidden direct dependency' });
     }

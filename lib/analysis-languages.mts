@@ -1,3 +1,4 @@
+import type { SwiftTargetInfo } from './analysis-swift.mts';
 import { posix } from 'node:path';
 import { excludedPath, isAssetPath, type ImportTargets, type Source } from './analysis-scan.mts';
 import { GoImports, type GoPackages } from './analysis-go.mts';
@@ -7,6 +8,7 @@ export interface Reference {
   readonly line: number;
   readonly specifier: string;
   readonly call: boolean;
+  readonly resolved?: DependencyEdge;
   readonly dynamic?: boolean;
   readonly condition?: 'import' | 'require' | 'types';
 }
@@ -19,7 +21,11 @@ export interface DependencyEdge {
   readonly targetOnly?: 'asset' | 'protected';
   readonly dynamic?: boolean;
   readonly typeOnly?: boolean;
-  /** Original import for a Go package or JavaScript package self reference. */
+  /** Swift module owning this import or manifest dependency, when established. */
+  readonly swiftTarget?: SwiftTargetInfo;
+  /** Package identity in an explicit SwiftPM product dependency. */
+  readonly swiftPackage?: string;
+  /** Original package, target or module name. */
   readonly specifier?: string;
   readonly resolutionReason?: 'excluded' | 'unsupported' | 'missing';
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2026-12-17)
+
+- Trace Swift imports and SwiftPM target, product and package dependencies in analysis, maps, Studio and governance through the existing CLI and MCP tools. The scanner reads manifests without running Swift or fetching dependencies.
+- Report unsupported syntax, unresolved targets and gaps in Swift source coverage. Empty and manifest-only scans fail governance. Reject linked workspace roots.
+
 ## 0.5.1 (2026-12-14)
 
 - Install commands use the `helms-ai` marketplace name. The marketplace catalog was renamed from `ryanhelms`.

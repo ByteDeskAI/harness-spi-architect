@@ -41,6 +41,7 @@ export interface Change {
 export class Workspace {
   readonly root: string;
   constructor(root: string) {
+    if (fs.lstatSync(path.resolve(root)).isSymbolicLink()) throw new Error('Workspace root cannot be a symlink');
     this.root = fs.realpathSync(root);
     if (!fs.statSync(this.root).isDirectory()) throw new Error('Workspace must be a directory');
   }

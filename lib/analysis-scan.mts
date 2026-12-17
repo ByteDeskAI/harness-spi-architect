@@ -13,12 +13,14 @@ export interface Source {
   readonly language: string;
   readonly text: string;
   readonly reviewed?: true;
+  readonly swiftManifest?: string;
   readonly goModule?: GoModule;
   readonly jsPackage?: JsPackage;
 }
 export interface Inventory {
   readonly sources: readonly Source[];
   readonly targets: ImportTargets;
+  readonly skippedDirectories: readonly string[];
   readonly capabilitiesText?: string;
   readonly warnings: readonly string[];
   readonly truncated: boolean;
@@ -45,7 +47,7 @@ interface IgnoreRule {
 const extensions = new Map<string, string>([
   ['.ts', 'TypeScript'], ['.tsx', 'TypeScript'], ['.mts', 'TypeScript'], ['.cts', 'TypeScript'],
   ['.js', 'JavaScript'], ['.jsx', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
-  ['.py', 'Python'], ['.go', 'Go'], ['.rs', 'Rust'], ['.java', 'Java'], ['.kt', 'Kotlin'], ['.cs', 'C#'],
+  ['.py', 'Python'], ['.go', 'Go'], ['.rs', 'Rust'], ['.java', 'Java'], ['.kt', 'Kotlin'], ['.cs', 'C#'], ['.swift', 'Swift'],
 ]);
 const codeFile = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 export function isAssetPath(path: string): boolean {
@@ -132,6 +134,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
   const base = resolve(root);
   if (!lstatSync(base).isDirectory()) throw new Error('Analysis requires a directory, not a symlink or file');
   const sources: Source[] = [];
+  const skippedDirectories: string[] = [];
   const assets = new Set<string>();
   const protectedFiles = new Set<string>();
   const folders = new Map<string, ProtectedFolder>();
@@ -158,7 +161,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
   }
   // All names passed here come from directory entries. Pins select a subset of
   // those entries and never supply a path to open. Ignore rules still apply.
-  function admit(file: string, language: string, goModule?: GoModule, jsPackage?: JsPackage): void {
+  function admit(file: string, language: string, goModule?: GoModule, jsPackage?: JsPackage, swiftManifest?: string): void {
     if (sources.length >= maxSources || bytes >= maxTotal) { warnings.add('Source inventory limit reached'); return; }
     const digest = pins.get(file);
     try {
@@ -180,6 +183,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
         path: file, language, text,
         ...(digest ? { reviewed: true } : {}),
         ...(language === 'Go' && goModule ? { goModule } : {}),
+        ...(language === 'Swift' && swiftManifest ? { swiftManifest } : {}),
         ...((language === 'JavaScript' || language === 'TypeScript') && jsPackage ? { jsPackage } : {}),
       });
     } catch { warnings.add('Unreadable or non-UTF-8 source skipped'); }
@@ -253,7 +257,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
     return undefined;
   }
   function walk(parent: string, inherited: readonly IgnoreRule[], depth: number,
-    enclosing?: GoModule, nearest?: JsPackage): void {
+    enclosing?: GoModule, nearest?: JsPackage, swiftParent?: string): void {
     if (depth > maxDepth || remaining <= 0) { warnings.add('Directory traversal limit reached'); return; }
     const entries: Dirent[] = [];
     try {
@@ -306,14 +310,30 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
         catch { warnings.add('Invalid package.json limits package resolution'); }
       }
     }
+    const swiftManifest = entries.some(entry => entry.name === 'Package.swift') ? parent + 'Package.swift' : swiftParent;
     entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
     for (const entry of entries) {
       const { name } = entry;
       const file = parent + name;
       if (!entry.isDirectory()) expectGoMember(file);
+      if (entry.isDirectory() && /^(?:\.build|\.swiftpm)$/iu.test(name)) continue;
+      if (!entry.isDirectory() && /^Package@swift-.*\.swift$/iu.test(name)) {
+        warnings.add('Unsupported version-specific SwiftPM manifest skipped');
+        continue;
+      }
+      const swift = name === 'Package.swift' || (!entry.isDirectory() && /\.swift$/iu.test(name));
+      if (swift && (!entry.isFile() || excludedPath(name) || /\.generated\.swift$/iu.test(name))) {
+        warnings.add('Skipped or linked Swift source limits analysis');
+        continue;
+      }
       if ((options.skipHidden && name.startsWith('.')) || entry.isSymbolicLink()
-        || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) continue;
+        || /[\x00-\x1f\\]/u.test(name) || file.length > 512 || ignored(file, entry.isDirectory(), rules)) {
+        if (swiftManifest && (entry.isDirectory() || entry.isSymbolicLink())) skippedDirectories.push(file);
+        if (swift) warnings.add('Skipped or linked Swift source limits analysis');
+        continue;
+      }
       if (excludedPath(name)) {
+        if (swiftManifest && entry.isDirectory() && !name.startsWith('.')) skippedDirectories.push(file);
         if (entry.isDirectory() && depth < maxDepth && protectedFolder.test(name)) {
           try {
             const stat = lstatSync(join(base, file));
@@ -326,14 +346,14 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
         }
         continue;
       }
-      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule, jsPackage); continue; }
+      if (entry.isDirectory()) { walk(file + '/', rules, depth + 1, goModule, jsPackage, swiftManifest); continue; }
       if (!entry.isFile() || /(?:\.min\.[cm]?js|\.d\.[cm]?ts|\.generated\.[^.]+)$/iu.test(name)) continue;
       const language = extensions.get(posix.extname(name).toLowerCase());
       if (!language) {
         if (isAssetPath(name) && regular(file)) assets.add(file);
         continue;
       }
-      admit(file, language, goModule, jsPackage);
+      admit(file, language, goModule, jsPackage, swiftManifest);
     }
   }
   walk('', [], 0);
@@ -342,7 +362,7 @@ export function inventory(root: string, options: ScanOptions = {}): Inventory {
   if (goMembers.size) warnings.add('Incomplete review of a protected Go package');
   if (accepted.size !== pins.size) warnings.add('Reviewed source missing, ineligible, unreadable or changed. Verify approved paths and SHA-256 digests');
   return {
-    sources, targets, warnings: [...warnings], truncated: warnings.size > 0,
+    sources, targets, skippedDirectories, warnings: [...warnings], truncated: warnings.size > 0,
     ...(capabilitiesText !== undefined ? { capabilitiesText } : {}),
   };
 }

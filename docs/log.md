@@ -1,5 +1,9 @@
 # Documentation Log
 
+## 2026-12-17
+
+- Documented [Swift and SwiftPM analysis](getting-started/analysis.md#trace-a-swift-package) in Architect 0.6.0, including target resolution, dependency evidence, [feature detection](getting-started/reference.md) and governance for incomplete scans.
+
 ## 2026-12-14
 
 - Version 0.5.1 uses the `helms-ai` marketplace name in install commands. The Codex launcher finds the plugin under either catalog name.
