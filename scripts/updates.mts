@@ -136,7 +136,10 @@ export function stamp(root: string, date: string, summary: string): string {
       file === 'CHANGELOG.md'
         ? summary
         : '[Architect ' + version + '](getting-started/maintenance.md) — ' + summary;
-    pending.set(path, readFileSync(path, 'utf8').replace('\n\n', '\n\n## ' + title + '\n\n- ' + entry + '\n\n'));
+    const history = readFileSync(path, 'utf8');
+    const heading = '\n\n## ' + title + '\n\n';
+    const anchor = history.includes(heading) ? heading : '\n\n';
+    pending.set(path, history.replace(anchor, () => heading + '- ' + entry + '\n\n'));
   }
   for (const [path, contents] of pending) writeFileSync(path, contents);
   return version;
