@@ -1,22 +1,54 @@
 // Ultra-Thin Harness SPI SDK MCP Server + SEP-1865 MCP Apps Visual Studio (ui://harness-spi/studio.html).
-// STRICT ARCHITECTURE INVARIANT:
-// Every MCP tool and data resource MUST execute scripts/harness-spi.mts via CLI subprocess (`MCP -> CLI -> Resolved Contract URI`).
-// This module intentionally imports ZERO runtime, container, validator, or catalog modules directly.
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+// STRICT ARCHITECTURE INVARIANT (`MCP / CLI -> API`):
+// Every MCP tool and data resource executes lib/cli-core.mts (`executeCliArgv` / `runCliAction`) directly in-process.
+// Zero child-process spawning of scripts/harness-spi.mts.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import plugin from '../plugin.json' with { type: 'json' };
+import { executeCliArgv } from './cli-core.mts';
 
 const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const CLI_ENTRY = path.join(PLUGIN_ROOT, 'scripts', 'harness-spi.mts');
-const CLI_CORE_ENTRY = path.join(PLUGIN_ROOT, 'lib', 'cli-core.mts');
-const WORKER_IDLE_TIMEOUT_MS = 15_000;
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 export const STUDIO_RESOURCE_URI = 'ui://harness-spi/studio.html';
 export const MCP_APP_MIME = 'text/html;profile=mcp-app';
+export const READ_ONLY_ENV_VAR = 'HARNESS_SPI_READ_ONLY' as const;
+
+export const READ_ONLY_BLOCKED_TOOLS: ReadonlySet<string> = new Set([
+  'spi_codegen',
+  'spi_plugin_sync',
+  'spi_bind',
+  'spi_config_catalog_add',
+  'spi_config_cache_clear',
+  'spi_contract_init',
+  'spi_contract_install_local',
+  'spi_contract_publish',
+  'spi_federate_register',
+  'spi_registry_init',
+  'spi_registry_build',
+  'spi_registry_export_worker',
+  'spi_contract_deprecate',
+  'spi_contract_yank',
+  'spi_federate_unregister',
+  'spi_federate_sync',
+  'spi_auth_register',
+  'spi_auth_domain_challenge',
+  'spi_auth_domain_verify',
+  'spi_auth_tokens',
+  'spi_providers_attest',
+  'spi_lock_generate',
+  'spi_app_save_binding',
+  'spi_app_event_test',
+]);
+
+export function isReadOnlyMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env[READ_ONLY_ENV_VAR];
+  if (typeof raw !== 'string') return false;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1';
+}
 
 const INLINE_UI = { ui: { resourceUri: STUDIO_RESOURCE_URI } };
 const STUDIO_PANE_UI = {
@@ -97,6 +129,7 @@ export interface JsonRpcResponse<TResult = McpRpcResultPayload> {
 export interface HandleRpcOptions {
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
+  readonly readOnly?: boolean;
 }
 
 function strArg(args: McpJsonObject, key: string): string {
@@ -132,451 +165,49 @@ function pushFlag(argv: string[], name: string, value: unknown): void {
   argv.push(`--${name}=${String(value)}`);
 }
 
-interface RefableHandle {
-  readonly ref?: () => unknown;
-  readonly unref?: () => unknown;
-}
-
-function isRefableHandle(value: object): value is RefableHandle {
-  return 'ref' in value || 'unref' in value;
-}
-
-function setHandleRef(handle: object | null | undefined, refed: boolean): void {
-  if (!handle || !isRefableHandle(handle)) return;
-  if (refed) {
-    if (typeof handle.ref === 'function') handle.ref();
-  } else if (typeof handle.unref === 'function') {
-    handle.unref();
-  }
-}
-
-interface TrackedCliMtimes {
-  readonly cliMtimeMs: number;
-  readonly coreMtimeMs: number;
-}
-
-function readTrackedMtimes(): TrackedCliMtimes {
-  let cliMtimeMs = 0;
-  let coreMtimeMs = 0;
-  try {
-    cliMtimeMs = fs.statSync(CLI_ENTRY).mtimeMs;
-  } catch {
-    cliMtimeMs = 0;
-  }
-  try {
-    coreMtimeMs = fs.statSync(CLI_CORE_ENTRY).mtimeMs;
-  } catch {
-    coreMtimeMs = 0;
-  }
-  return { cliMtimeMs, coreMtimeMs };
-}
-
-interface ComputedEnvDiff {
-  readonly envDelta?: Record<string, string>;
-  readonly unsetEnv?: readonly string[];
-}
-
-function computeEnvDiff(baseEnv: NodeJS.ProcessEnv, targetEnv: NodeJS.ProcessEnv): ComputedEnvDiff {
-  const delta: Record<string, string> = {};
-  let hasDelta = false;
-  const unset: string[] = [];
-  const seenUnset = new Set<string>();
-
-  for (const [key, val] of Object.entries(targetEnv)) {
-    if (val === undefined) {
-      if (baseEnv[key] !== undefined && !seenUnset.has(key)) {
-        seenUnset.add(key);
-        unset.push(key);
-      }
-    } else if (baseEnv[key] !== val) {
-      delta[key] = String(val);
-      hasDelta = true;
-    }
-  }
-
-  for (const key of Object.keys(baseEnv)) {
-    if (baseEnv[key] !== undefined && (!(key in targetEnv) || targetEnv[key] === undefined) && !seenUnset.has(key)) {
-      seenUnset.add(key);
-      unset.push(key);
-    }
-  }
-
-  return {
-    ...(hasDelta ? { envDelta: delta } : {}),
-    ...(unset.length > 0 ? { unsetEnv: unset } : {}),
-  };
-}
-
-interface WorkerWireRequest {
-  readonly id: string;
-  readonly argv: readonly string[];
-  readonly cwd?: string;
-  readonly envDelta?: Record<string, string>;
-  readonly unsetEnv?: readonly string[];
-}
-
-interface WorkerWireResponse {
-  readonly id: string;
-  readonly ok: boolean;
-  readonly exitCode: number;
-  readonly result?: Record<string, unknown>;
-  readonly error?: string;
-}
-
-interface PendingWorkerCall {
-  readonly id: string;
-  readonly argv: string[];
-  readonly opts: Required<CliInvokeOptions>;
-  readonly timer: NodeJS.Timeout;
-  readonly resolve: (res: CliInvokeResult) => void;
-}
-
-// One-shot CLI subprocess fallback (used when HARNESS_SPI_MCP_WORKER=0 or on unexpected worker exit).
-function invokeCliOneShot(
-  argv: string[],
-  { env = process.env, cwd = process.cwd(), timeoutMs = 30_000 }: CliInvokeOptions = {},
-): Promise<CliInvokeResult> {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    const finish = (val: CliInvokeResult): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(val);
-    };
-
-    const child = spawn(process.execPath, [CLI_ENTRY, ...argv], {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      shell: false,
-    });
-
-    const timer = setTimeout(() => {
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        // ignore
-      }
-      finish({ ok: false, error: `harness-spi CLI timed out after ${timeoutMs}ms`, cliArgv: argv });
-    }, timeoutMs);
-
-    child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8');
-    });
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8');
-    });
-    child.on('error', (err: Error) => {
-      finish({ ok: false, error: `Failed to execute harness-spi CLI: ${err.message}`, cliArgv: argv });
-    });
-    child.on('close', (code: number | null) => {
-      const outTrim = stdout.trim();
-      if (outTrim) {
-        try {
-          finish(JSON.parse(outTrim) as CliInvokeResult);
-          return;
-        } catch {
-          // fall through to stderr / raw error
-        }
-      }
-      const errTrim = stderr.trim();
-      if (errTrim) {
-        try {
-          finish(JSON.parse(errTrim) as CliInvokeResult);
-          return;
-        } catch {
-          finish({ ok: false, error: errTrim, exitCode: code, cliArgv: argv });
-          return;
-        }
-      }
-      finish({ ok: code === 0, exitCode: code, error: code === 0 ? undefined : `CLI exited with code ${code}`, cliArgv: argv });
-    });
-  });
-}
-
-// Once the CLI worker has accepted an invocation, the MCP layer cannot know
-// whether a provider mutated state. Leave any retry to the caller.
-function recoverCliRequest(argv: string[], opts: Required<CliInvokeOptions>): Promise<CliInvokeResult> {
-  if ((argv[0] === 'invoke' || argv[0] === 'compare') && argv[1] === 'agent-messaging@1') {
-    return Promise.resolve({ ok: false, error: 'Messaging worker exited with unknown outcome. Verify delivery before retrying.' });
-  }
-  return invokeCliOneShot(argv, opts);
-}
-
-class WarmCliWorker {
-  readonly child: ChildProcessWithoutNullStreams;
-  readonly baseEnv: NodeJS.ProcessEnv;
-  readonly cliMtimeMs: number;
-  readonly coreMtimeMs: number;
-  readonly pending = new Map<string, PendingWorkerCall>();
-  private readonly onEvict: (worker: WarmCliWorker) => void;
-  private idleTimer: NodeJS.Timeout | null = null;
-  private stdoutBuf = '';
-  private closed = false;
-  private draining = false;
-
-  constructor(mtimes: TrackedCliMtimes, onEvict: (worker: WarmCliWorker) => void) {
-    this.baseEnv = { ...process.env };
-    this.cliMtimeMs = mtimes.cliMtimeMs;
-    this.coreMtimeMs = mtimes.coreMtimeMs;
-    this.onEvict = onEvict;
-
-    this.child = spawn(process.execPath, [CLI_ENTRY, 'worker-stdio'], {
-      cwd: PLUGIN_ROOT,
-      env: this.baseEnv,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-    });
-
-    this.child.stdout.on('data', (chunk: Buffer) => {
-      this.stdoutBuf += chunk.toString('utf8');
-      let nlIdx = this.stdoutBuf.indexOf('\n');
-      while (nlIdx !== -1) {
-        const line = this.stdoutBuf.slice(0, nlIdx).trim();
-        this.stdoutBuf = this.stdoutBuf.slice(nlIdx + 1);
-        if (line) this.handleStdoutLine(line);
-        nlIdx = this.stdoutBuf.indexOf('\n');
-      }
-    });
-
-    this.child.stderr.on('data', () => {
-      // Drain stderr pipe so child never blocks on pipe buffer.
-    });
-
-    this.child.stdin.on('error', () => {
-      this.handleUnexpectedExit();
-    });
-
-    this.child.on('error', () => {
-      this.handleUnexpectedExit();
-    });
-
-    this.child.on('close', () => {
-      this.handleUnexpectedExit();
-    });
-
-    this.syncLifecycleRefs();
-  }
-
-  isStale(mtimes: TrackedCliMtimes): boolean {
-    return this.closed || this.cliMtimeMs !== mtimes.cliMtimeMs || this.coreMtimeMs !== mtimes.coreMtimeMs;
-  }
-
-  markDraining(): void {
-    this.draining = true;
-    if (this.pending.size === 0) {
-      this.shutdown();
-    }
-  }
-
-  dispatch(id: string, argv: string[], opts: Required<CliInvokeOptions>): Promise<CliInvokeResult> {
-    if (this.closed) {
-      return invokeCliOneShot(argv, opts);
-    }
-
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        const entry = this.pending.get(id);
-        if (!entry) return;
-        this.pending.delete(id);
-        this.onEvict(this);
-        this.shutdown();
-        resolve({ ok: false, error: `harness-spi CLI timed out after ${opts.timeoutMs}ms`, cliArgv: argv });
-      }, opts.timeoutMs);
-
-      this.pending.set(id, { id, argv, opts, timer, resolve });
-      this.syncLifecycleRefs();
-
-      const diff = computeEnvDiff(this.baseEnv, opts.env);
-      const payload: WorkerWireRequest = {
-        id,
-        argv,
-        cwd: opts.cwd,
-        ...(diff.envDelta ? { envDelta: diff.envDelta } : {}),
-        ...(diff.unsetEnv ? { unsetEnv: diff.unsetEnv } : {}),
-      };
-
-      try {
-        this.child.stdin.write(`${JSON.stringify(payload)}\n`, 'utf8');
-      } catch {
-        const entry = this.pending.get(id);
-        if (entry) {
-          this.pending.delete(id);
-          clearTimeout(entry.timer);
-        }
-        this.handleUnexpectedExit();
-        void recoverCliRequest(argv, opts).then(resolve);
-      }
-    });
-  }
-
-  shutdown(): void {
-    if (this.closed) return;
-    this.closed = true;
-    if (this.idleTimer) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-    }
-    setHandleRef(this.child, false);
-    setHandleRef(this.child.stdin, false);
-    setHandleRef(this.child.stdout, false);
-    setHandleRef(this.child.stderr, false);
-
-    try {
-      this.child.stdin.end();
-    } catch {
-      // ignore
-    }
-    try {
-      this.child.kill('SIGTERM');
-    } catch {
-      // ignore
-    }
-
-    const remaining = [...this.pending.values()];
-    this.pending.clear();
-    for (const entry of remaining) {
-      clearTimeout(entry.timer);
-      void recoverCliRequest(entry.argv, entry.opts).then(entry.resolve);
-    }
-  }
-
-  private handleStdoutLine(line: string): void {
-    let parsed: WorkerWireResponse;
-    try {
-      parsed = JSON.parse(line) as WorkerWireResponse;
-    } catch {
-      return;
-    }
-    if (!parsed || typeof parsed.id !== 'string') return;
-    const entry = this.pending.get(parsed.id);
-    if (!entry) return;
-    this.pending.delete(parsed.id);
-    clearTimeout(entry.timer);
-    this.syncLifecycleRefs();
-
-    if (parsed.result && typeof parsed.result === 'object') {
-      entry.resolve(parsed.result as CliInvokeResult);
-    } else if (parsed.error) {
-      entry.resolve({ ok: false, error: parsed.error, exitCode: parsed.exitCode, cliArgv: entry.argv });
-    } else {
-      entry.resolve({ ok: parsed.ok, exitCode: parsed.exitCode, cliArgv: entry.argv });
-    }
-  }
-
-  private handleUnexpectedExit(): void {
-    if (this.closed) return;
-    this.closed = true;
-    this.onEvict(this);
-    if (this.idleTimer) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-    }
-    setHandleRef(this.child, false);
-    setHandleRef(this.child.stdin, false);
-    setHandleRef(this.child.stdout, false);
-    setHandleRef(this.child.stderr, false);
-
-    const remaining = [...this.pending.values()];
-    this.pending.clear();
-    for (const entry of remaining) {
-      clearTimeout(entry.timer);
-      void recoverCliRequest(entry.argv, entry.opts).then(entry.resolve);
-    }
-  }
-
-  private syncLifecycleRefs(): void {
-    if (this.closed) {
-      if (this.idleTimer) {
-        clearTimeout(this.idleTimer);
-        this.idleTimer = null;
-      }
-      return;
-    }
-
-    const hasPending = this.pending.size > 0;
-    setHandleRef(this.child, hasPending);
-    setHandleRef(this.child.stdin, hasPending);
-    setHandleRef(this.child.stdout, hasPending);
-    setHandleRef(this.child.stderr, hasPending);
-
-    if (hasPending) {
-      if (this.idleTimer) {
-        clearTimeout(this.idleTimer);
-        this.idleTimer = null;
-      }
-    } else if (this.draining) {
-      this.shutdown();
-    } else {
-      if (this.idleTimer) clearTimeout(this.idleTimer);
-      this.idleTimer = setTimeout(() => {
-        this.onEvict(this);
-        this.shutdown();
-      }, WORKER_IDLE_TIMEOUT_MS);
-      setHandleRef(this.idleTimer, false);
-    }
-  }
-}
-
-class McpCliWorkerPool {
-  private activeWorker: WarmCliWorker | null = null;
-  private seq = 0;
-
-  execute(argv: string[], opts: Required<CliInvokeOptions>): Promise<CliInvokeResult> {
-    const mtimes = readTrackedMtimes();
-    if (this.activeWorker && this.activeWorker.isStale(mtimes)) {
-      const old = this.activeWorker;
-      this.activeWorker = null;
-      old.markDraining();
-    }
-    if (!this.activeWorker) {
-      this.activeWorker = new WarmCliWorker(mtimes, (evicted) => {
-        if (this.activeWorker === evicted) {
-          this.activeWorker = null;
-        }
-      });
-    }
-    this.seq += 1;
-    const reqId = `w_${this.seq}`;
-    return this.activeWorker.dispatch(reqId, argv, opts);
-  }
-
-  close(): void {
-    if (this.activeWorker) {
-      const current = this.activeWorker;
-      this.activeWorker = null;
-      current.shutdown();
-    }
-  }
-}
-
-const mcpCliWorkerPool = new McpCliWorkerPool();
-
+// No-op retained for backwards compatibility — MCP now runs CLI actions directly in-process.
 export function closeMcpCliWorker(): void {
-  mcpCliWorkerPool.close();
+  // No child worker process to close under `MCP / CLI -> API`.
 }
 
-process.once('exit', () => {
-  closeMcpCliWorker();
-});
-
-// Strict CLI subprocess executor backing 100% of MCP operations.
-export function invokeCli(
+// Strict in-process CLI core executor backing 100% of MCP operations (`MCP / CLI -> API`).
+export async function invokeCli(
   argv: string[],
-  { env = process.env, cwd = process.cwd(), timeoutMs = 30_000 }: CliInvokeOptions = {},
+  { env = process.env, cwd = process.cwd(), timeoutMs }: CliInvokeOptions = {},
 ): Promise<CliInvokeResult> {
-  if (
-    env.HARNESS_SPI_MCP_WORKER === '0' ||
-    argv[0] === 'serve' ||
-    argv[0] === 'mcp' ||
-    argv[0] === 'worker-stdio'
-  ) {
-    return invokeCliOneShot(argv, { env, cwd, timeoutMs });
+  const execPromise = (async (): Promise<CliInvokeResult> => {
+    try {
+      const outcome = await executeCliArgv(argv, { env, cwd });
+      if (outcome.result !== undefined) {
+        return outcome.result as unknown as CliInvokeResult;
+      }
+      if (outcome.text !== undefined) {
+        return { ok: outcome.ok, exitCode: outcome.exitCode, text: outcome.text };
+      }
+      return { ok: outcome.ok, exitCode: outcome.exitCode, cliArgv: argv };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: msg, exitCode: 1, cliArgv: argv };
+    }
+  })();
+
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return execPromise;
   }
-  return mcpCliWorkerPool.execute(argv, { env, cwd, timeoutMs });
+
+  let timer: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<CliInvokeResult>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ ok: false, error: `harness-spi CLI timed out after ${timeoutMs}ms`, cliArgv: argv });
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+
+  try {
+    return await Promise.race([execPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
@@ -871,14 +502,14 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
       name: 'spi_codegen',
       title: 'Generate Polyglot Contract SDK & TCK',
       description:
-        'Resolve any contract + TCK from its authoritative URI and generate strict zero-dep SDKs, validators, consumer ports, provider bases, mocks, and native TCK suites (TypeScript, Python 3.11+, Go 1.22+, or Tier-A CLI Bridge).',
+        'Resolve any contract + TCK from its authoritative URI and generate strict zero-dep SDKs, validators, consumer ports, provider bases, mocks, and native TCK suites (TypeScript, Python 3.11+, Go 1.22+, Swift 6, or Tier-A CLI Bridge).',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
         required: ['contract', 'out'],
         properties: {
           contract: { type: 'string', description: 'Contract ID, versioned ref, local path, or URI.' },
-          lang: { type: 'string', enum: ['ts', 'py', 'go', 'bridge'], description: 'Target language (default "ts").' },
+          lang: { type: 'string', enum: ['ts', 'py', 'go', 'swift', 'bridge'], description: 'Target language (default "ts").' },
           out: { type: 'string', description: 'Output directory path for generated SDK + TCK artifacts.' },
           version: { type: 'string', description: 'Optional exact SemVer revision.' },
           range: { type: 'string', description: 'Optional SemVer range.' },
@@ -1876,6 +1507,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
     // --- App-Only Tools (visibility: ["app"]) ---
     {
       name: 'spi_app_state',
+      title: 'Harness SPI Studio State',
       description: 'App-only state hydration for Harness SPI Studio.',
       _meta: APP_ONLY_META,
       inputSchema: { type: 'object', additionalProperties: false, properties: { contract: { type: 'string' } } },
@@ -1893,6 +1525,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
     },
     {
       name: 'spi_app_save_binding',
+      title: 'Save SPI Binding',
       description: 'App-only eager persistence for DI bindings from Harness SPI Studio.',
       _meta: APP_ONLY_META,
       inputSchema: {
@@ -1923,6 +1556,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
     },
     {
       name: 'spi_app_event_test',
+      title: 'Dispatch Synthetic SPI Event',
       description: 'App-only synthetic contract event dispatch test.',
       _meta: APP_ONLY_META,
       inputSchema: {
@@ -1947,7 +1581,7 @@ function buildTools(defaultCwd: string, env: NodeJS.ProcessEnv): McpToolDef[] {
 
 export async function handleRpc(
   request: JsonRpcRequest | null | undefined,
-  { defaultCwd = process.cwd(), env = process.env }: HandleRpcOptions = {},
+  { defaultCwd = process.cwd(), env = process.env, readOnly }: HandleRpcOptions = {},
 ): Promise<JsonRpcResponse | null> {
   const { method, id, params = {} } = request ?? {};
   if (id === undefined) return null;
@@ -2045,7 +1679,9 @@ export async function handleRpc(
     return err(-32002, `Unknown resource URI: ${uri}`);
   }
 
-  const tools = buildTools(defaultCwd, env);
+  const effectiveReadOnly = readOnly ?? isReadOnlyMode(env);
+  const allTools = buildTools(defaultCwd, env);
+  const tools = effectiveReadOnly ? allTools.filter((t) => !READ_ONLY_BLOCKED_TOOLS.has(t.name)) : allTools;
 
   if (method === 'tools/list') {
     return ok({
@@ -2062,6 +1698,9 @@ export async function handleRpc(
   if (method !== 'tools/call') return err(-32601, `Unknown MCP method: ${method}`);
 
   const toolName = typeof params.name === 'string' ? params.name : '';
+  if (effectiveReadOnly && READ_ONLY_BLOCKED_TOOLS.has(toolName)) {
+    return err(-32602, `Tool "${toolName}" is disabled in read-only mode (${READ_ONLY_ENV_VAR}=true)`);
+  }
   const tool = tools.find((t) => t.name === toolName);
   if (!tool) return err(-32602, `Unknown tool: ${String(params.name)}`);
 

@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, reference]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-17T15:15:00Z"
-stale_after: "2027-06-17T15:15:00Z"
+  at: "2026-12-17T16:33:00Z"
+stale_after: "2027-06-17T16:33:00Z"
 ---
 
 From a checkout use `node scripts/architect.mts <command> --root <directory>`. For MCP, prefix the command with `architect_` and pass the same JSON object. The server selects the workspace. Run `help` for full JSON schemas, or inspect `operations.spec.json` for the canonical OperationSpec v1 contract of all 20 local `architect_*` tools. The MCP profile is a minimum grant. Set `HARNESS_SPI_ARCHITECT_READ_ONLY=true` to strip and block write `architect_*` tools regardless of profile. See [how the profiles work](security.md).
@@ -46,6 +46,16 @@ Choose one of `--json`, `--input` or `--stdin`. Paths passed to `--input` resolv
 The [migration guide](migration.md) defines a full specification. Choose a lowercase hyphenated capability name, an exported function name and 1 to 100 synthetic fixtures. Add `caller`, `timeoutMs` (1 to 60000) and `boundary` as needed. A plan with no `source` generates the host factory and private contract. Supplying a trusted source adds a working port and test. A candidate is optional until comparison. The CLI accepts the original specification with `--plan-id` as an alternative to the nested apply object.
 
 ## Use the embedded framework
+
+Architect 0.7.0 includes the [pinned Harness SPI runtime](maintenance.md#upgrade-harness-spi). The offline `catalog` and `architect_catalog` results include these channels.
+
+| Channel | Operations |
+| --- | --- |
+| `marketplace-repository@0.1` | `resolve-ref` and `read-file` for a repository revision |
+| `marketplace-release@0.1` | `find-release` and `read-asset` for a version and verified asset |
+| `plugin-lifecycle@0.2` | `inspect`, `diff`, `plan` and optional `adopt`, `repair`, `prepare-release`, `apply` and `verify-release` |
+
+The existing `plugin-lifecycle@0.1` contract remains available. Listing a contract neither registers a provider nor grants permission to invoke it. The embedded `spi_codegen` supports `lang` set to `swift` with full host access. [Swift architecture analysis](analysis.md#trace-a-swift-package) still runs in inspection mode.
 
 Run `node scripts/architect.mts spi --help` to discover the bundled version's CLI. Arguments after `spi` belong to the underlying command. The plugin keeps this entry point separate from the higher-level migration actions.
 

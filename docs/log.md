@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- Updated the [runtime pin procedure](getting-started/maintenance.md#upgrade-harness-spi) and [offline channel reference](getting-started/reference.md) for Architect 0.7.0 with Harness SPI 0.16.1.
+
 - Documented [Swift and SwiftPM analysis](getting-started/analysis.md#trace-a-swift-package) in Architect 0.6.0, including target resolution, dependency evidence, [feature detection](getting-started/reference.md) and governance for incomplete scans.
 
 ## 2026-12-14

@@ -2,6 +2,129 @@
 // Generated from `catalog/src/contracts.mts` via `lib/spi-codegen/registry-emitter.mts`.
 import type { SpiContractDef, SpiOperationDef } from './types.mts';
 
+// === marketplace-repository@0.1 (v0.1.0) ===
+
+export interface MarketplaceFile {
+  /** RFC 4648 standard padded base64 without line breaks. */
+  readonly contentBase64: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export interface MarketplaceRepositoryV01ResolveRefParams {
+  readonly repository: string;
+  readonly kind: 'branch' | 'tag';
+  readonly ref: string;
+}
+
+export interface MarketplaceRepositoryV01ResolveRefResult {
+  readonly revision: string;
+}
+
+export interface MarketplaceRepositoryV01ReadFileParams {
+  readonly repository: string;
+  readonly revision: string;
+  readonly path: string;
+  readonly maxBytes: number;
+}
+
+export interface MarketplaceRepositoryV01ReadFileResult {
+  /** RFC 4648 standard padded base64 without line breaks. */
+  readonly contentBase64: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export interface MarketplaceRepositoryV01
+  extends SpiContractDef<
+    'marketplace-repository@0.1',
+    'singleton',
+    {
+      "resolve-ref": SpiOperationDef<MarketplaceRepositoryV01ResolveRefParams, MarketplaceRepositoryV01ResolveRefResult>;
+      "read-file": SpiOperationDef<MarketplaceRepositoryV01ReadFileParams, MarketplaceRepositoryV01ReadFileResult>;
+    },
+    Record<string, Record<string, unknown>>
+  > {}
+
+export type MarketplaceRepositoryV01ErrorCode = 'INVALID_PARAMS' | 'PERMISSION_DENIED' | 'SCHEMA_MISMATCH' | 'UNSUPPORTED_OP' | 'UNAVAILABLE';
+
+// === marketplace-release@0.1 (v0.1.0) ===
+
+export interface DiscoveredReleaseAssetsItem {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly sha256?: string;
+  readonly downloadUrl?: string;
+}
+
+export interface DiscoveredRelease {
+  readonly id: string;
+  readonly version: string;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly body: string | null;
+  readonly assets: DiscoveredReleaseAssetsItem[];
+}
+
+export interface ReleaseAssetContents {
+  /** RFC 4648 standard padded base64 without line breaks. */
+  readonly contentBase64: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export interface MarketplaceReleaseV01FindReleaseParams {
+  readonly source: string;
+  readonly version: string;
+}
+
+export interface MarketplaceReleaseV01FindReleaseResultAssetsItem {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly sha256?: string;
+  readonly downloadUrl?: string;
+}
+
+export interface MarketplaceReleaseV01FindReleaseResult {
+  readonly id: string;
+  readonly version: string;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly body: string | null;
+  readonly assets: MarketplaceReleaseV01FindReleaseResultAssetsItem[];
+}
+
+export interface MarketplaceReleaseV01ReadAssetParams {
+  readonly source: string;
+  readonly version: string;
+  readonly releaseId: string;
+  readonly assetId: string;
+  readonly maxBytes: number;
+  readonly expectedSha256?: string;
+}
+
+export interface MarketplaceReleaseV01ReadAssetResult {
+  /** RFC 4648 standard padded base64 without line breaks. */
+  readonly contentBase64: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export interface MarketplaceReleaseV01
+  extends SpiContractDef<
+    'marketplace-release@0.1',
+    'singleton',
+    {
+      "find-release": SpiOperationDef<MarketplaceReleaseV01FindReleaseParams, MarketplaceReleaseV01FindReleaseResult>;
+      "read-asset": SpiOperationDef<MarketplaceReleaseV01ReadAssetParams, MarketplaceReleaseV01ReadAssetResult>;
+    },
+    Record<string, Record<string, unknown>>
+  > {}
+
+export type MarketplaceReleaseV01ErrorCode = 'INVALID_PARAMS' | 'PERMISSION_DENIED' | 'SCHEMA_MISMATCH' | 'UNSUPPORTED_OP' | 'UNAVAILABLE';
+
 // === session-wakeup@1 (v1.0.0) ===
 
 export interface WakeReceipt {
@@ -48,6 +171,249 @@ export interface SessionWakeupV1
   > {}
 
 export type SessionWakeupV1ErrorCode = 'INVALID_PARAMS' | 'UNAVAILABLE';
+
+// === plugin-lifecycle@0.2 (v0.2.0) ===
+
+export interface LifecycleFinding {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface LifecyclePlanFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface LifecyclePlanChangesItem {
+  readonly path: string;
+  readonly action: 'create' | 'update' | 'delete';
+  readonly description: string;
+}
+
+export interface LifecyclePlan {
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly planDigest: string;
+  readonly conflicts: string[];
+  readonly findings: LifecyclePlanFindingsItem[];
+  readonly changes: LifecyclePlanChangesItem[];
+}
+
+export interface ReleaseTarget {
+  readonly target: string;
+  readonly status: 'verified' | 'failed' | 'pending' | 'unknown';
+  readonly evidence: string;
+}
+
+export interface PluginLifecycleV02InspectParams {
+  readonly repoRoot: string;
+}
+
+export interface PluginLifecycleV02InspectResult {
+  readonly name: string;
+  readonly version: string;
+  readonly adopted: boolean;
+  readonly operations: ('inspect' | 'diff' | 'plan' | 'adopt' | 'repair' | 'prepare-release' | 'apply' | 'verify-release')[];
+}
+
+export interface PluginLifecycleV02DiffParams {
+  readonly repoRoot: string;
+}
+
+export interface PluginLifecycleV02DiffResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02DiffResult {
+  readonly state: 'clean' | 'drifted' | 'unknown';
+  readonly findings: PluginLifecycleV02DiffResultFindingsItem[];
+}
+
+export interface PluginLifecycleV02PlanParams {
+  readonly repoRoot: string;
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly version?: string;
+  readonly findingCodes?: string[];
+}
+
+export interface PluginLifecycleV02PlanResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02PlanResultChangesItem {
+  readonly path: string;
+  readonly action: 'create' | 'update' | 'delete';
+  readonly description: string;
+}
+
+export interface PluginLifecycleV02PlanResult {
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly planDigest: string;
+  readonly conflicts: string[];
+  readonly findings: PluginLifecycleV02PlanResultFindingsItem[];
+  readonly changes: PluginLifecycleV02PlanResultChangesItem[];
+}
+
+export interface PluginLifecycleV02AdoptParams {
+  readonly repoRoot: string;
+}
+
+export interface PluginLifecycleV02AdoptResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02AdoptResultChangesItem {
+  readonly path: string;
+  readonly action: 'create' | 'update' | 'delete';
+  readonly description: string;
+}
+
+export interface PluginLifecycleV02AdoptResult {
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly planDigest: string;
+  readonly conflicts: string[];
+  readonly findings: PluginLifecycleV02AdoptResultFindingsItem[];
+  readonly changes: PluginLifecycleV02AdoptResultChangesItem[];
+}
+
+export interface PluginLifecycleV02RepairParams {
+  readonly repoRoot: string;
+  readonly findingCodes?: string[];
+}
+
+export interface PluginLifecycleV02RepairResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02RepairResultChangesItem {
+  readonly path: string;
+  readonly action: 'create' | 'update' | 'delete';
+  readonly description: string;
+}
+
+export interface PluginLifecycleV02RepairResult {
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly planDigest: string;
+  readonly conflicts: string[];
+  readonly findings: PluginLifecycleV02RepairResultFindingsItem[];
+  readonly changes: PluginLifecycleV02RepairResultChangesItem[];
+}
+
+export interface PluginLifecycleV02PrepareReleaseParams {
+  readonly repoRoot: string;
+  readonly version: string;
+}
+
+export interface PluginLifecycleV02PrepareReleaseResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02PrepareReleaseResultChangesItem {
+  readonly path: string;
+  readonly action: 'create' | 'update' | 'delete';
+  readonly description: string;
+}
+
+export interface PluginLifecycleV02PrepareReleaseResult {
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly planDigest: string;
+  readonly conflicts: string[];
+  readonly findings: PluginLifecycleV02PrepareReleaseResultFindingsItem[];
+  readonly changes: PluginLifecycleV02PrepareReleaseResultChangesItem[];
+}
+
+export interface PluginLifecycleV02ApplyParams {
+  readonly repoRoot: string;
+  readonly intent: 'adopt' | 'upgrade' | 'repair' | 'prepare-release';
+  readonly version?: string;
+  readonly findingCodes?: string[];
+  readonly planDigest: string;
+  readonly approval: 'apply';
+}
+
+export interface PluginLifecycleV02ApplyResultFindingsItem {
+  readonly code: string;
+  readonly severity: 'info' | 'warn' | 'error';
+  readonly message: string;
+  readonly file?: string;
+  readonly remediation?: string;
+}
+
+export interface PluginLifecycleV02ApplyResult {
+  readonly planDigest: string;
+  readonly changedFiles: string[];
+  readonly findings: PluginLifecycleV02ApplyResultFindingsItem[];
+}
+
+export interface PluginLifecycleV02VerifyReleaseParams {
+  readonly repoRoot: string;
+  readonly version: string;
+  readonly revision: string;
+  readonly targets: string[];
+}
+
+export interface PluginLifecycleV02VerifyReleaseResultResultsItem {
+  readonly target: string;
+  readonly status: 'verified' | 'failed' | 'pending' | 'unknown';
+  readonly evidence: string;
+}
+
+export interface PluginLifecycleV02VerifyReleaseResult {
+  readonly version: string;
+  readonly revision: string;
+  readonly results: PluginLifecycleV02VerifyReleaseResultResultsItem[];
+}
+
+export interface PluginLifecycleV02PluginPlanAppliedEvent {
+  readonly planDigest: string;
+  readonly changedFiles: string[];
+}
+
+export interface PluginLifecycleV02
+  extends SpiContractDef<
+    'plugin-lifecycle@0.2',
+    'singleton',
+    {
+      inspect: SpiOperationDef<PluginLifecycleV02InspectParams, PluginLifecycleV02InspectResult>;
+      diff: SpiOperationDef<PluginLifecycleV02DiffParams, PluginLifecycleV02DiffResult>;
+      plan: SpiOperationDef<PluginLifecycleV02PlanParams, PluginLifecycleV02PlanResult>;
+      adopt: SpiOperationDef<PluginLifecycleV02AdoptParams, PluginLifecycleV02AdoptResult>;
+      repair: SpiOperationDef<PluginLifecycleV02RepairParams, PluginLifecycleV02RepairResult>;
+      "prepare-release": SpiOperationDef<PluginLifecycleV02PrepareReleaseParams, PluginLifecycleV02PrepareReleaseResult>;
+      apply: SpiOperationDef<PluginLifecycleV02ApplyParams, PluginLifecycleV02ApplyResult>;
+      "verify-release": SpiOperationDef<PluginLifecycleV02VerifyReleaseParams, PluginLifecycleV02VerifyReleaseResult>;
+    },
+    {
+      "plugin.plan_applied": PluginLifecycleV02PluginPlanAppliedEvent;
+    }
+  > {}
+
+export type PluginLifecycleV02ErrorCode = 'INVALID_PARAMS' | 'UNSUPPORTED_OP' | 'STALE_PLAN' | 'CONFLICT';
 
 // === harness-discovery@1 (v1.0.0) ===
 
@@ -1192,7 +1558,10 @@ export interface PluginLifecycleV01
 export type PluginLifecycleV01ErrorCode = 'INVALID_PARAMS' | 'UNSUPPORTED_OP' | 'UNAVAILABLE';
 
 export interface GeneratedSpiContractRegistry {
+  'marketplace-repository@0.1': MarketplaceRepositoryV01;
+  'marketplace-release@0.1': MarketplaceReleaseV01;
   'session-wakeup@1': SessionWakeupV1;
+  'plugin-lifecycle@0.2': PluginLifecycleV02;
   'harness-discovery@1': HarnessDiscoveryV1;
   'policy-guard@1': PolicyGuardV1;
   'harness-catalog@1': HarnessCatalogV1;
