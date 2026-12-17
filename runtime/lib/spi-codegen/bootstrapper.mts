@@ -617,6 +617,188 @@ func TestKernelTckParity(t *testing.T) {
   execFileSync('go', ['test', '-run', 'TestKernelTckParity', './...'], { cwd: goModuleDir, stdio: 'pipe' });
 }
 
+export function runSwiftKernelTck(swiftPackageDir: string, kernelTckPath: string): void {
+  const manifestRaw = fs.readFileSync(path.join(swiftPackageDir, 'manifest.json'), 'utf8');
+  const manifest = JSON.parse(manifestRaw) as { packageName?: string };
+  const pkg = manifest.packageName ?? 'SpiPolicyGuardV1';
+  const testsDir = path.join(swiftPackageDir, 'Tests', `${pkg}Tests`);
+  fs.mkdirSync(testsDir, { recursive: true });
+  const testFile = path.join(testsDir, 'KernelTckParityTests.swift');
+  const swiftTest = `import Foundation
+import XCTest
+@testable import ${pkg}
+
+private struct KernelTckDoc: Decodable {
+    struct SemverSection: Decodable {
+        struct CompareCase: Decodable { let id: String; let a: String; let b: String; let expected: Int }
+        struct ChannelCase: Decodable { let id: String; let contractId: String; let version: String; let expectedEpoch: String?; let expectedMatch: Bool }
+        struct SatisfiesCase: Decodable { let id: String; let version: String; let range: String; let includePrerelease: Bool; let expected: Bool }
+        let compare: [CompareCase]
+        let channelMatch: [ChannelCase]
+        let satisfies: [SatisfiesCase]
+    }
+    struct BindingCase: Decodable {
+        struct Candidate: Decodable {
+            let id: String
+            let contractVersion: String
+            let enabled: Bool
+            let priority: Int
+            let features: [String]
+            let permissionsOk: Bool
+            let healthOk: Bool
+        }
+        let id: String
+        let contract: String
+        let cardinality: String
+        let envValue: String?
+        let workspaceBinding: SpiBindingEntry?
+        let userBinding: SpiBindingEntry?
+        let contractRange: String?
+        let requiredFeatures: [String]
+        let candidates: [Candidate]
+        let expectedTier: String
+        let expectedDirective: String
+        let expectedSelectedIds: [String]
+    }
+    struct NdjsonSection: Decodable {
+        struct StreamCase: Decodable {
+            let id: String
+            let rawChunk: String
+            let expectedCount: Int
+            let expectedIds: [String]
+            let expectedOkFlags: [Bool]
+        }
+        let streams: [StreamCase]
+    }
+    struct PipelineCase: Decodable {
+        let id: String
+        let failMode: String
+        let stages: [SpiPipelineStage]
+        let expectedShortCircuited: Bool
+        let expectedDecision: String
+        let expectedExecutedCount: Int
+        let expectedFailClosed: Bool?
+    }
+    struct CollectionCase: Decodable {
+        let id: String
+        let contributors: [SpiCollectionContributor]
+        let expectedOk: Bool
+        let expectedSuccessIds: [String]
+        let expectedErrorIds: [String]
+    }
+    let semver: SemverSection
+    let bindingResolution: [BindingCase]
+    let ndjsonFraming: NdjsonSection
+    let pipeline: [PipelineCase]
+    let collection: [CollectionCase]
+}
+
+final class KernelTckParityTests: XCTestCase {
+    func testKernelTckParity() throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: ${JSON.stringify(kernelTckPath)}))
+        let doc = try JSONDecoder().decode(KernelTckDoc.self, from: data)
+
+        for c in doc.semver.compare {
+            let got = SpiSemver.compare(c.a, c.b)
+            let norm = got < 0 ? -1 : (got > 0 ? 1 : 0)
+            XCTAssertEqual(norm, c.expected, "compare \\(c.id)")
+        }
+        for c in doc.semver.channelMatch {
+            XCTAssertEqual(SpiSemver.epoch(c.version), c.expectedEpoch, "epoch \\(c.id)")
+            XCTAssertEqual(SpiSemver.contractVersionMatchesChannel(contractId: c.contractId, version: c.version), c.expectedMatch, "channel \\(c.id)")
+        }
+        for c in doc.semver.satisfies {
+            XCTAssertEqual(SpiSemver.satisfies(c.version, range: c.range, includePrerelease: c.includePrerelease), c.expected, "satisfies \\(c.id)")
+        }
+
+        let fm = FileManager.default
+        let encoder = JSONEncoder()
+        for b in doc.bindingResolution {
+            let tmp = fm.temporaryDirectory.appendingPathComponent("hspi-swift-ktck-\\(UUID().uuidString)")
+            try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: tmp) }
+            let spiHome = tmp.appendingPathComponent("spi-home")
+            let wsRoot = tmp.appendingPathComponent("ws")
+            let provDir = spiHome.appendingPathComponent("providers").appendingPathComponent(SpiContainer.contractDirName(b.contract))
+            try fm.createDirectory(at: wsRoot, withIntermediateDirectories: true)
+            try fm.createDirectory(at: provDir, withIntermediateDirectories: true)
+
+            var env: [String: String] = ["HOME": tmp.path, "HARNESS_SPI_HOME": spiHome.path]
+            if let envVal = b.envValue {
+                env[SpiContainer.contractToEnvVar(b.contract)] = envVal
+            }
+            if let ws = b.workspaceBinding {
+                let wsDoc = SpiWorkspaceBindingsFile(spiVersion: spiVersion, bindings: [b.contract: ws])
+                try encoder.encode(wsDoc).write(to: wsRoot.appendingPathComponent(".harness-spi.json"))
+            }
+            if let ub = b.userBinding {
+                let ubDoc = SpiUserBindingsFile(spiVersion: spiVersion, contracts: [b.contract: ub])
+                try encoder.encode(ubDoc).write(to: spiHome.appendingPathComponent("bindings.json"))
+            }
+            for cand in b.candidates {
+                let transport = cand.permissionsOk ? "static" : "exec"
+                let execCfg = cand.permissionsOk ? nil : SpiExecConfig(command: "/bin/echo", args: [], timeoutMs: 1000)
+                let healthCfg = cand.healthOk ? nil : SpiHealthConfig(mode: "file-exists", path: tmp.appendingPathComponent("missing").path)
+                let desc = SpiProviderDescriptor(
+                    spiVersion: spiVersion,
+                    contract: b.contract,
+                    contractVersion: cand.contractVersion,
+                    id: cand.id,
+                    enabled: cand.enabled,
+                    priority: cand.priority,
+                    features: cand.features,
+                    transport: transport,
+                    staticPayload: .object(["ok": .bool(true)]),
+                    state: nil,
+                    exec: execCfg,
+                    health: healthCfg
+                )
+                let dest = provDir.appendingPathComponent("\\(cand.id).json")
+                try encoder.encode(desc).write(to: dest)
+                try fm.setAttributes([.posixPermissions: cand.permissionsOk ? 0o600 : 0o666], ofItemAtPath: dest.path)
+            }
+            let container = SpiContainer(spiHome: spiHome.path, workspaceRoot: wsRoot.path, env: env)
+            let plan = container.resolve(
+                contract: b.contract,
+                cardinality: b.cardinality,
+                contractRange: b.contractRange,
+                requiredFeatures: b.requiredFeatures
+            )
+            XCTAssertEqual(plan.tier, b.expectedTier, "binding \\(b.id) tier")
+            XCTAssertEqual(plan.directive, b.expectedDirective, "binding \\(b.id) directive")
+            XCTAssertEqual(plan.selected.map(\\.id), b.expectedSelectedIds, "binding \\(b.id) selected")
+        }
+
+        for s in doc.ndjsonFraming.streams {
+            let resps = try SpiNdjson.parseResponses(s.rawChunk)
+            XCTAssertEqual(resps.count, s.expectedCount, "ndjson \\(s.id) count")
+            XCTAssertEqual(resps.map(\\.id), s.expectedIds, "ndjson \\(s.id) ids")
+            XCTAssertEqual(resps.map(\\.ok), s.expectedOkFlags, "ndjson \\(s.id) ok")
+        }
+
+        for p in doc.pipeline {
+            let out = SpiPipeline.executeFailFastDeny(stages: p.stages, failMode: p.failMode)
+            XCTAssertEqual(out.shortCircuited, p.expectedShortCircuited, "pipeline \\(p.id) shortCircuited")
+            XCTAssertEqual(out.decision, p.expectedDecision, "pipeline \\(p.id) decision")
+            XCTAssertEqual(out.executedCount, p.expectedExecutedCount, "pipeline \\(p.id) executedCount")
+            if let expectedFC = p.expectedFailClosed {
+                XCTAssertEqual(out.failClosed, expectedFC, "pipeline \\(p.id) failClosed")
+            }
+        }
+
+        for c in doc.collection {
+            let out = SpiCollection.executeIsolated(contributors: c.contributors)
+            XCTAssertEqual(out.ok, c.expectedOk, "collection \\(c.id) ok")
+            XCTAssertEqual(out.successIds, c.expectedSuccessIds, "collection \\(c.id) successIds")
+            XCTAssertEqual(out.errorIds, c.expectedErrorIds, "collection \\(c.id) errorIds")
+        }
+    }
+}
+`;
+  fs.writeFileSync(testFile, swiftTest, 'utf8');
+  execFileSync('swift', ['test', '--filter', 'KernelTckParityTests'], { cwd: swiftPackageDir, stdio: 'pipe', timeout: 120_000 });
+}
+
 export async function verifyLanguageTarget({
   lang,
   outDir = null,
@@ -649,7 +831,9 @@ export async function verifyLanguageTarget({
       const dir = path.join(workDir, c.id.replace(/\//g, '__'));
       fs.mkdirSync(dir, { recursive: true });
       for (const f of bundle.files) {
-        fs.writeFileSync(path.join(dir, f.path), f.content, 'utf8');
+        const dest = path.join(dir, f.path);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, f.content, 'utf8');
       }
       contractDirs[c.id] = dir;
     }
@@ -709,6 +893,10 @@ export async function verifyLanguageTarget({
       for (const d of Object.values(contractDirs)) {
         execFileSync('go', ['test', './...'], { cwd: d, stdio: 'pipe' });
       }
+    } else if (target === 'swift') {
+      for (const d of Object.values(contractDirs)) {
+        execFileSync('swift', ['test'], { cwd: d, stdio: 'pipe', timeout: 120_000 });
+      }
     } else if (target === 'bridge') {
       for (const d of Object.values(contractDirs)) {
         execFileSync('bash', [path.join(d, 'bridge_test.sh')], { cwd: d, stdio: 'pipe' });
@@ -732,6 +920,8 @@ export async function verifyLanguageTarget({
       runPythonKernelTck(contractDirs['policy-guard@1']!, kernelTckFile);
     } else if (target === 'go') {
       runGoKernelTck(contractDirs['policy-guard@1']!, kernelTckFile);
+    } else if (target === 'swift') {
+      runSwiftKernelTck(contractDirs['policy-guard@1']!, kernelTckFile);
     } else if (target === 'bridge') {
       const sampleDir = contractDirs['policy-guard@1']!;
       execFileSync('bash', ['-n', path.join(sampleDir, 'spi-bridge.sh')], { stdio: 'pipe' });
@@ -776,6 +966,22 @@ export async function verifyLanguageTarget({
         'utf8',
       );
       execFileSync('go', ['build', '-o', binPath, './cmd'], { cwd: voiceDir, stdio: 'pipe' });
+      command = binPath;
+      args = [];
+    } else if (target === 'swift') {
+      const manifestRaw = fs.readFileSync(path.join(voiceDir, 'manifest.json'), 'utf8');
+      const manifest = JSON.parse(manifestRaw) as { packageName?: string };
+      const pkg = manifest.packageName ?? 'SpiVoiceProfileV01';
+      const sourcesDir = path.join(voiceDir, 'Sources', pkg);
+      const sourceFiles = fs.readdirSync(sourcesDir).filter((f) => f.endsWith('.swift')).sort().map((f) => path.join(sourcesDir, f));
+      const mainSwift = path.join(voiceDir, 'main.swift');
+      const binPath = path.join(voiceDir, 'mock-provider-swift-bin');
+      fs.writeFileSync(mainSwift, `MockVoiceProfileV01Provider().runStdio(providerId: "generated-swift-voice")\n`, 'utf8');
+      execFileSync(
+        'swiftc',
+        ['-swift-version', '6', '-strict-concurrency=complete', '-warnings-as-errors', ...sourceFiles, mainSwift, '-o', binPath],
+        { cwd: voiceDir, stdio: 'pipe', timeout: 120_000 },
+      );
       command = binPath;
       args = [];
     } else if (target === 'ts') {

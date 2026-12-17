@@ -6,8 +6,8 @@ status: stable
 tags: [harness-spi-architect, maintenance]
 generated:
   by: "process:harness-spi-architect"
-  at: "2026-12-13T21:15:26Z"
-stale_after: "2027-06-13T21:15:26Z"
+  at: "2026-12-17T16:33:00Z"
+stale_after: "2027-06-17T16:33:00Z"
 ---
 
 ## Local checks
@@ -58,13 +58,15 @@ npm --prefix site test
 
 `runtime.lock.json` records the upstream revision, release, file digests and executable flags. The pinning command marks only the nested npm package as non-publishable before hashing. This prevents the marketplace release job from stamping its version onto Harness SPI. Runtime implementation files are copied verbatim. Review the upstream changes and use an immutable 40-character commit from a trusted local checkout.
 
-Architect 0.5.0 unifies the pinned runtime and catalog on Harness SPI 0.13.0 (`3909980091ff044751376afe947d2e5d43ecd795`). An optional `--catalog-commit` flag remains available when pinning the three catalog files separately (`catalog/src/contracts.mts`, `catalog/src/tck.mts`, `lib/generated-contracts.mts`).
+Architect 0.7.0 pins the runtime and catalog together at Harness SPI 0.16.1 (`d94f3737e3327e0ff953f84e1d7d6852b9695087`). Use `--catalog-commit` only for a separate, compatible catalog revision. The pin tool takes five files from that revision as a unit.
 
 - `catalog/src/contracts.mts` defines the contract revisions.
 - `catalog/src/tck.mts` contains the matching conformance suites.
+- `catalog/src/marketplace-read.mts` defines repository and release reads and their conformance fixtures.
+- `catalog/src/lifecycle.mts` defines the 0.2 lifecycle channel and its fixtures.
 - `lib/generated-contracts.mts` contains the generated TypeScript declarations.
 
-To reproduce the two revisions already recorded in the lock, use a sibling checkout with both commits available locally.
+The following example applies only to split locks containing `catalog.commit`. Use a sibling checkout containing both commits. For the current single pin, use the full upgrade procedure below with the revision recorded in `runtime.lock.json`.
 
 ```sh
 node scripts/pin-runtime.mts --source ../harness-spi \

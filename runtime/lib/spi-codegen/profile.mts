@@ -188,9 +188,11 @@ export class SpiCodegenProfile {
         ? { command: 'python3', args: ['./provider.py'], timeoutMs: 5000 }
         : targetId === 'go'
           ? { command: 'go', args: ['run', '.'], timeoutMs: 5000 }
-          : targetId === 'bridge'
-            ? { command: 'bash', args: ['./spi-bridge.sh', '--serve', providerId], timeoutMs: 5000 }
-            : { command: 'node', args: ['./provider.mts'], timeoutMs: 5000 };
+          : targetId === 'swift'
+            ? { command: 'swift', args: ['run'], timeoutMs: 10000 }
+            : targetId === 'bridge'
+              ? { command: 'bash', args: ['./spi-bridge.sh', '--serve', providerId], timeoutMs: 5000 }
+              : { command: 'node', args: ['./provider.mts'], timeoutMs: 5000 };
     const doc: Record<string, unknown> = {
       spiVersion: SPI_VERSION,
       contract: ir.contract.id,
