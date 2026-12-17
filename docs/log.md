@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- Documented the [coverage ratchet](getting-started/maintenance.md#coverage-ratchet), local prerequisites, changed-code checks and automatic promotion on main.
+
 - [Architect 0.7.1](getting-started/maintenance.md) — Refresh dependencies with Harness SPI 0.16.1 (d94f3737e332).
 
 - Added [documentation validation](getting-started/maintenance.md#automated-dependency-updates) before dependency PR publication and grouped same-day updates.

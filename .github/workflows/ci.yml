@@ -16,8 +16,13 @@ concurrency:
 jobs:
   plugin:
     runs-on: ubuntu-latest
+    outputs:
+      baseline: ${{ steps.coverage.outputs.baseline }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -56,7 +61,11 @@ jobs:
           if [ -f .rules/sync.mjs ]; then node .rules/sync.mjs --check; fi
       - name: Validate local deployment configuration
         run: node site/scripts/validate-deploy-config.mjs --site-dir site
-      - run: npm test --if-present
+      - name: Check complete and changed coverage
+        id: coverage
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run coverage
       - run: npm install -g @anthropic-ai/claude-code@2.1.339
       - name: Strict-validate the repository root
         run: npm run validate
@@ -78,3 +87,31 @@ jobs:
               fs.rmSync(stage, { recursive: true, force: true });
             }
           '
+
+  promote:
+    needs: plugin
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plugin.outputs.baseline != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .coverage-thresholds.json
+          sparse-checkout-cone-mode: false
+      - name: Commit only improved counters from the tested main revision
+        env:
+          BASELINE: ${{ needs.plugin.outputs.baseline }}
+        run: |
+          set -euo pipefail
+          if [[ $(git ls-remote origin refs/heads/main | cut -f1) != "$GITHUB_SHA" ]]; then
+            echo 'A newer main revision owns promotion.'
+            exit 0
+          fi
+          test ! -L .coverage-thresholds.json
+          printf '%s' "$BASELINE" | base64 --decode > .coverage-thresholds.json
+          git add -- .coverage-thresholds.json
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'ci: promote Architect coverage baseline'
+          git push origin HEAD:refs/heads/main

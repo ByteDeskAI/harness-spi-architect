@@ -68,6 +68,7 @@ export function canMerge(pr: unknown, head: string, base: string): boolean {
   ]);
   for (const check of pr.statusCheckRollup) {
     if (!object(check) || typeof check.name !== 'string' || check.status !== 'COMPLETED') return false;
+    if (check.name === 'promote' && check.workflowName === 'ci' && check.conclusion === 'SKIPPED') continue;
     if (check.name === 'deploy' && check.conclusion === 'SKIPPED') continue;
     if (check.conclusion !== 'SUCCESS') return false;
     if (expected.get(check.name) === check.workflowName) expected.delete(check.name);
