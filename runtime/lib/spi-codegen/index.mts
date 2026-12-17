@@ -13,6 +13,7 @@ export { emitBuiltInContractsRegistryFile } from './registry-emitter.mts';
 export {
   runGoKernelTck,
   runPythonKernelTck,
+  runSwiftKernelTck,
   runTypeScriptKernelTck,
   runTypeScriptKernelTckAsync,
   scaffoldLanguageTarget,

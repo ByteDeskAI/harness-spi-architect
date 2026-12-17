@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-17)
+
+- Embed Harness SPI 0.16.1 with repository and release read contracts, plugin lifecycle 0.2 and the original lifecycle 0.1 channel. Keep channel definitions, conformance suites and generated types together during catalog updates.
+- Include the upstream Swift 6 SDK generator and retain read-only SwiftPM analysis.
+
 ## 0.6.0 (2026-12-17)
 
 - Trace Swift imports and SwiftPM target, product and package dependencies in analysis, maps, Studio and governance through the existing CLI and MCP tools. The scanner reads manifests without running Swift or fetching dependencies.

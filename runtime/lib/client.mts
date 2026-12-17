@@ -40,6 +40,7 @@ import {
   SpiProviderBase,
   StaticProviderBase,
   defineProvider,
+  isDirectEntrypoint,
   type DefineProviderSpec,
   type ProviderMainMode,
   type ProviderMainOutcome,
@@ -139,6 +140,7 @@ export {
   HybridProviderBase,
   SpiOperationError,
   defineProvider,
+  isDirectEntrypoint,
   // Pluggable Transports
   SpiTransport,
   StaticTransport,

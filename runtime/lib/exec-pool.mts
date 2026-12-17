@@ -984,7 +984,8 @@ export class ExecWorkerPool {
   }
 
   private removeWorkerFromMaps(worker: WarmExecWorker): boolean {
-    const deleted = this.workers.delete(worker.poolKey);
+    // A late close/error from an evicted process must not untrack its replacement.
+    const deleted = this.workers.get(worker.poolKey) === worker && this.workers.delete(worker.poolKey);
     if (this.workersByGroup.get(worker.baseGroupKey) === worker) {
       this.workersByGroup.delete(worker.baseGroupKey);
     }

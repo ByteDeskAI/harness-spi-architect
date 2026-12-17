@@ -56,7 +56,33 @@ export {
 export { BridgeTarget } from './targets/bridge.mts';
 export { GoTarget, goModulePath, renderGoKernel, renderGoType } from './targets/go.mts';
 export { PythonTarget, renderPyType, renderPythonKernel, toSnakeCase } from './targets/py.mts';
+export { SwiftTarget, renderSwiftKernel, renderSwiftType, swiftPackageName } from './targets/swift.mts';
 export { TypeScriptTarget, renderTsType } from './targets/ts.mts';
+
+export {
+  MCP_SERVER_RUNTIME_TCK_CONTRACT,
+  McpServerEmitterRegistry,
+  OperationSpecValidationError,
+  formatMcpToolDescription,
+  generateMcpServer,
+  runMcpServerRuntimeTck,
+  validateOperationSpec,
+  type McpServerCodegenOptions,
+  type McpServerCodegenTarget,
+  type McpServerRuntimeTckCheck,
+  type McpServerRuntimeTckOptions,
+  type McpServerRuntimeTckReport,
+  type McpServerTargetEmitter,
+  type McpTckCliResult,
+  type McpTckCommandSpec,
+  type McpTckJsonRpcRequest,
+  type McpTckJsonRpcResponse,
+  type McpTckSampleCall,
+  type NormalizedOperationEntry,
+  type OperationEntryV1,
+  type OperationServiceMetaV1,
+  type OperationSpecV1,
+} from './mcp-server.mts';
 
 import type { ContractIR } from './ir.mts';
 import { normalizeContractToIR, type RawContractInput, type RawTckInput } from './normalizer.mts';
@@ -64,6 +90,7 @@ import type { CodegenOptions, GeneratedArtifactBundle, LanguageTarget } from './
 import { BridgeTarget } from './targets/bridge.mts';
 import { GoTarget } from './targets/go.mts';
 import { PythonTarget } from './targets/py.mts';
+import { SwiftTarget } from './targets/swift.mts';
 import { TypeScriptTarget } from './targets/ts.mts';
 
 const TARGET_ALIASES: Record<string, string> = {
@@ -86,6 +113,7 @@ export class LanguageTargetRegistry {
       new TypeScriptTarget(),
       new PythonTarget(),
       new GoTarget(),
+      new SwiftTarget(),
       new BridgeTarget(),
     ]);
   }
