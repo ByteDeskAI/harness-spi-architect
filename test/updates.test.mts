@@ -53,7 +53,8 @@ test('patch all release surfaces once, retaining historical versions', (t) => {
   ])
     cpSync(file, join(dir, file));
   const spec = readFileSync(join(dir, 'operations.spec.json'), 'utf8');
-  const version = stamp(dir, '2026-12-17', 'Update shared packages.');
+  const date = '2099-01-01';
+  const version = stamp(dir, date, 'Update shared packages.');
   assert.ok(
     readFileSync(join(dir, 'operations.spec.json'), 'utf8') ===
       spec.replace(/"version": "[^"]+"/, '"version": "' + version + '"')
@@ -69,6 +70,12 @@ test('patch all release surfaces once, retaining historical versions', (t) => {
   ])
     assert.ok(readFileSync(join(dir, file), 'utf8').includes(version));
   assert.ok(readFileSync(join(dir, 'site/plugin.site.json'), 'utf8').includes('"0.6.0"'));
+  const next = stamp(dir, date, 'Advance the embedded runtime.');
+  const log = readFileSync(join(dir, 'docs/log.md'), 'utf8');
+  assert.equal(log.split('## ' + date + '\n').length, 2);
+  assert.ok(log.indexOf('[Architect ' + next + ']') < log.indexOf('[Architect ' + version + ']'));
+  const history = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+  for (const release of [version, next]) assert.ok(history.includes('## ' + release + ' (' + date + ')'));
 });
 const checks = [
   ['plugin', 'ci'],
@@ -127,6 +134,7 @@ test('reconciliation uses the published marker and a checked PR without a direct
     '--package-lock-only',
     '--ignore-scripts',
     'npm run build:studio',
+    'npm run validate:deploy',
     'studio/index.html',
     '--match-head-commit',
     '--force-with-lease',

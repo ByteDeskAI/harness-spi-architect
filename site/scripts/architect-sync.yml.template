@@ -116,6 +116,7 @@ jobs:
           console.log(stamp('.',process.env.DATE,'Refresh dependencies with Harness SPI '+lock.version+' ('+lock.commit.slice(0,12)+').'));
           JS
           npm run build:studio
+          npm run validate:deploy
           git add -- studio/index.html runtime runtime.lock.json .forge/manifest.json .mcp.json .claude-plugin/plugin.json .antigravity-plugin/plugin.json .codex-plugin/plugin.json plugin.json capabilities.json operations.spec.json package*.json site/package*.json site/plugin.site.json CHANGELOG.md docs/log.md
           git diff --cached --check
           node scripts/check-lifecycle.mts
