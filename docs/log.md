@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- Added [documentation validation](getting-started/maintenance.md#automated-dependency-updates) before dependency PR publication and grouped same-day updates.
+
 - Documented [automated dependency updates](getting-started/maintenance.md#automated-dependency-updates), published runtime verification and the checks required for a patch release.
 
 - Updated the [runtime pin procedure](getting-started/maintenance.md#upgrade-harness-spi) and [offline channel reference](getting-started/reference.md) for Architect 0.7.0 with Harness SPI 0.16.1.
