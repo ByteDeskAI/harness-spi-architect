@@ -60,6 +60,51 @@ test('Studio can focus Go package cycles and navigate to the importing files', (
   assert.equal(graph.has('testing'), false);
 });
 
+test('Studio groups Swift target declarations and source imports once, preserving their file locations', () => {
+  const swiftTarget = { name: 'Service', path: 'Modules/Backend' };
+  const files = [
+    { path: 'Package.swift', language: 'Swift', lines: 12, swiftPackage: 'Example' },
+    ...['Handler', 'Store'].map(name => ({ path: 'Modules/Backend/' + name + '.swift', language: 'Swift', lines: 5, swiftTarget })),
+    { path: 'Sources/Client/Main.swift', language: 'Swift', lines: 8 },
+    { path: 'cmd/main.go', language: 'Go', lines: 2 },
+  ];
+  const declaration: Edge = { from: 'Package.swift', to: 'Logging', kind: 'external', line: 7, swiftTarget };
+  const entry: Edge = { from: 'Sources/Client/Main.swift', to: swiftTarget.path, kind: 'local', line: 2 };
+  const usage: Edge = { from: 'Modules/Backend/Handler.swift', to: 'Logging', kind: 'external', line: 1, swiftTarget };
+  const absent: Edge = { ...declaration, swiftTarget: { name: 'Missing', path: 'Sources/Missing' } };
+  const goDirectory: Edge = { ...declaration, swiftTarget: { name: 'Missing', path: 'cmd' } };
+  const graph = dependencyGraph({ files, edges: [declaration, entry, usage, absent, goDirectory] });
+  const target = graph.get(swiftTarget.path);
+  assert.ok(target?.kind === 'package');
+  assert.deepEqual(target.members, files.slice(1, 3));
+  assert.deepEqual(target.incoming, [entry]);
+  assert.deepEqual(target.outgoing, [declaration, usage]);
+  assert.deepEqual(graph.get(declaration.from)?.outgoing, [declaration, absent, goDirectory]);
+  assert.deepEqual(graph.get(usage.from)?.outgoing, [usage]);
+  assert.equal(graph.get('cmd')?.kind, 'package');
+  assert.deepEqual(graph.get('cmd')?.outgoing, []);
+  assert.equal(graph.size, files.length + 2);
+});
+
+test('Studio validates optional Swift target and package metadata at the snapshot boundary', () => {
+  const swiftTarget = { name: 'Service', path: 'Modules/Backend' };
+  const file = { path: 'Modules/Backend/Handler.swift', language: 'Swift', lines: 1, swiftTarget };
+  const manifest = { path: 'Package.swift', language: 'Swift', lines: 12, swiftPackage: 'Example' };
+  const edge = { from: manifest.path, to: 'Logging', kind: 'external', line: 7, swiftTarget, swiftPackage: 'swift-log' };
+  const sample = { ...analyze(import.meta.dirname), files: [manifest, file], edges: [edge] };
+  assert.ok(isSnapshot(sample));
+  for (const invalid of [null, 0, [], {}, { name: 1, path: '.' }, { name: 'X', path: false },
+    { name: '', path: 'a' }, { name: 'X', path: '/a' }, { name: 'X', path: '../b' }]) {
+    assert.equal(isSnapshot({ ...sample, files: [{ ...file, swiftTarget: invalid }] }), false);
+    assert.equal(isSnapshot({ ...sample, edges: [{ ...edge, swiftTarget: invalid }] }), false);
+  }
+  assert.equal(isSnapshot({ ...sample, files: [{ ...manifest, swiftPackage: 42 }] }), false);
+  assert.equal(isSnapshot({ ...sample, edges: [{ ...edge, swiftPackage: true }] }), false);
+  assert.equal(isSnapshot({ ...sample, edges: [{ ...edge, swiftPackage: '../Lib' }] }), false);
+  assert.equal(isSnapshot({ ...sample, edges: [{ ...edge, from: file.path }] }), false);
+  assert.equal(isSnapshot({ ...sample, files: [{ ...file, language: 'Go' }] }), false);
+});
+
 test('Studio export treats embedded data as inert JSON, including script terminators and replacement tokens', () => {
   const hostile = { label: '</ScRiPt><script>throw 1</script> $& $1 & $\' <!--' };
   const rendered = embedAnalysis(html, hostile);

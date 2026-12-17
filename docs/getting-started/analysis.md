@@ -6,8 +6,8 @@ status: stable
 tags: [architecture, analysis, contracts, governance]
 generated:
   by: process:harness-spi-architect
-  at: "2026-12-13T01:58:00Z"
-stale_after: "2027-06-13T01:58:00Z"
+  at: "2026-12-17T15:15:00Z"
+stale_after: "2027-06-17T15:15:00Z"
 ---
 
 Suppose a checkout service imports a pricing adapter directly. You want to replace pricing without editing every caller. Start with the import graph, confirm the call sites and then choose a contract.
@@ -62,6 +62,43 @@ Starting in 0.3.1, Architect also marks simple inline TypeScript type aliases an
 The scanner strips the recognized asset flags `?url`, `?url&inline`, `?url&no-inline` and `?raw` from literal text, image, web font, CSS and JSON imports. Use the path without the query in a governance rule. Other query strings are omitted. External assets remain package references. For a relative asset, Architect checks the exact file path and marks the local edge `targetOnly: "asset"`. A missing `theme.css` cannot resolve to `theme.css.ts`. Assets do not enter the source graph. Package and capability manifests retain their separate, bounded metadata checks.
 
 Framework detection includes React and Preact. Integration evidence includes scoped NATS imports, browser event streams, WebSockets and language-specific filesystem operations. A generic JavaScript method named `open` cannot establish file access.
+
+## Trace a Swift package
+
+Swift analysis starts in **Architect 0.6.0**. Check the installed plugin version or the MCP initialization result in `serverInfo.version`. To verify support in a workspace, look for `Swift` in `languages` and confirm the expected `.swift` paths in `files`. A scanned `Package.swift` counts once and can carry a `swiftPackage` name. Check for implementation files as well. An older scanner can report empty results without a warning.
+
+Scan from a directory containing the package and its local dependencies. Architect reads source text only. It never evaluates the manifest, invokes Swift, builds targets or fetches dependencies. A standalone Swift file still contributes imports. Without a package scope, those modules appear as external names.
+
+Suppose the manifest declares a target named `Orders` with a dependency on `Pricing`. A file at `Sources/Orders/Checkout.swift` begins with the following line.
+
+```swift
+@preconcurrency import struct Pricing.Quote
+```
+
+If the inventory includes Swift source for the `Pricing` target, the import contributes this edge.
+
+```json
+{
+  "from": "Sources/Orders/Checkout.swift",
+  "line": 1,
+  "swiftTarget": { "name": "Orders", "path": "Sources/Orders" },
+  "kind": "local",
+  "specifier": "Pricing",
+  "to": "Sources/Pricing"
+}
+```
+
+The manifest declaration also contributes an edge with its own file and line. Maps and cycle checks group both by target directory. In Studio, select the target to see its members and dependencies. For governance, match `from` against the evidence file, target name or directory. Match `to` against the import name, target name or directory. A rule from `Orders` to `Pricing` finds both sites. A rule from `Sources/Orders/Checkout.swift` finds only the source import.
+
+| Evidence | How Architect interprets it |
+| --- | --- |
+| Swift imports | Reads module roots from plain, attributed, access-qualified and scoped imports. Includes every conditional branch. A cycle can combine branches that never run together. |
+| SwiftPM targets | Uses the nearest `Package.swift`. Matches literal target, executable, test, macro and plugin declarations to inventoried Swift files under `Sources/<name>`, `Tests/<name>`, `Plugins/<name>` or a literal target path. |
+| Target dependencies | Resolves string, `.byName` and `.target` entries against exact local target names. An unqualified product can also resolve when every package dependency is local and exactly one declares the product. Unmatched names remain unresolved. |
+| Package dependencies | Keeps the declared name, registry ID or repository basename. Local package paths must lead to an inventoried manifest inside the scan root. Remote declarations stay external. |
+| Product dependencies | An explicit `.product` edge retains the package identity in `swiftPackage`, which governance can also match. A local product needs one unambiguous target. External modules and products are references by name, with no check that they are installed. |
+
+Review `warnings`, `unresolved` and `truncated` before relying on the diagram. Computed declarations, manifest mutations, version-specific manifests, source lists or exclusions, aliases, binary and system targets, and missing or ambiguous local targets can prevent a complete scan. Warnings preserve the evidence that was available. Check generated code, build settings, custom operators and compiler-specific syntax separately. Architect does not emulate the compiler or establish which configuration is active.
 
 ## Trace a Go import
 
@@ -134,7 +171,9 @@ Rules match direct edges using project-relative paths with forward slashes. A si
 
 ## Know the coverage
 
-The scanner recognizes common literal imports in JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin and C#. It resolves relative JS and TS imports, Python modules, Go packages in the same module and straightforward Java, Kotlin and Rust paths. C# references are reported by name. Computed imports, aliases, generated code and indirect calls can be missed.
+The scanner recognizes common literal imports in JavaScript, TypeScript, Python, Go, Swift, Rust, Java, Kotlin and C#. It resolves relative JS and TS imports, Python modules, Go packages in the same module and straightforward Java, Kotlin and Rust paths. C# references are reported by name. Computed imports, aliases, generated code and indirect calls can be missed.
+
+An empty inventory or a scan containing only Swift package manifests sets `truncated` and fails governance. Check the root, file list and ignore patterns. SwiftPM build and workspace state under `.build` and `.swiftpm` stays outside the inventory.
 
 The scanner skips symlinks, multiply linked files, common build and dependency directories, `.harness-spi`, binary files and common secret filenames. It reads a restricted set of path patterns from nested `.gitignore`, `.ignore` and `.harness-spiignore` files. Use simple globs and negation. Unsupported or unreadable rules cause the affected subtree to be skipped with a warning. Explicitly exclude sensitive source directories. Filename checks cannot identify every secret.
 
@@ -151,7 +190,11 @@ The `unresolved` counts group unverified imports by `resolutionReason`. An `excl
 | Total source and manifest text | 12 MiB |
 | Directory entries | 25,000 |
 | Nested directories | 20 levels |
-| Source line length | 4,096 characters |
+| Source line length outside Swift | 4,096 characters |
+| Swift tokens per file | 65,536 |
+| Swift interpolation and manifest delimiter nesting | 32 and 64 levels respectively |
+| SwiftPM declarations and dependency entries across the workspace | 10,000 |
+| Detailed Swift syntax warnings | 32 |
 | Source references | 10,000 |
 
 If a limit affects the result, inspect the warnings and run again with a narrower root. Adjust path rules to match that root. See the [overview](overview.md) for the rest of the migration workflow.

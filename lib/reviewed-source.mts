@@ -9,7 +9,7 @@ export function supportsReviewedSources(command: string): boolean {
 }
 
 const excluded = new Set([
-  '.git', '.hg', '.svn', 'node_modules', 'vendor', 'coverage', 'dist', 'out', 'target', 'build',
+  '.git', '.hg', '.svn', 'node_modules', 'vendor', 'coverage', 'dist', 'out', 'target', 'build', '.build', '.swiftpm',
   'venv', '.venv', '__pycache__', '.next', '.nuxt', '.cache', '.tox', '.yarn', '.turbo', '.wrangler',
   '.harness-spi', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.config', '.idea', '.vscode',
 ]);
