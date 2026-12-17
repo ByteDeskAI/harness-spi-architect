@@ -5,19 +5,19 @@
   "liftUnits": 10,
   "baseline": {
     "lines": {
-      "covered": 13812,
+      "covered": 15044,
       "total": 15238
     },
     "statements": {
-      "covered": 15252,
+      "covered": 16788,
       "total": 17124
     },
     "functions": {
-      "covered": 1904,
+      "covered": 2068,
       "total": 2106
     },
     "branches": {
-      "covered": 14274,
+      "covered": 15807,
       "total": 16613
     }
   }
