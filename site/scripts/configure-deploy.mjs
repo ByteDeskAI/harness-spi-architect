@@ -248,6 +248,10 @@ export function renderLocalSyncDepsWorkflow({
   const siteRel = sitePath === '.' ? '.' : sitePath.replace(/^\/+|\/+$/g, '');
   const scriptPath = siteRel === '.' ? 'scripts/sync-ryanhelms-deps.mjs' : `${siteRel}/scripts/sync-ryanhelms-deps.mjs`;
   const dirsCsv = dirs.join(',');
+  // Architect's PR workflow also reconciles the published SPI runtime and regenerates Studio.
+  if (siteRel === 'site' && dirsCsv === '.,site' && commitMode === 'pr') {
+    return fs.readFileSync(new URL('./architect-sync.yml.template', import.meta.url), 'utf8');
+  }
   // A bundled site acquires its docs and deployment files when scaffolded.
   const checkBundle = dirs.includes('templates/site') ? `
               if [ "$dir" = "templates/site" ]; then
