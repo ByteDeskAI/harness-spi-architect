@@ -34,7 +34,7 @@ try {
     const { s, b } = map.fileCoverageFor(file);
     const missed = [
       ...Object.keys(s).filter(key => !s[key]).map(key => 's' + key),
-      ...Object.entries(b).flatMap(([key, values]) => values.flatMap((v,i) => v ? [] : ['b' + key + '.' + i])),
+      ...Object.entries(b).flatMap(([key, values]) => values.flatMap((v,i) => v > 0 ? [] : ['b' + key + '.' + i])),
     ];
     if (missed.length) console.log('Uncovered', file.slice(process.cwd().length + 1), missed.join(','));
   }

@@ -272,7 +272,14 @@ test('repository discovery normalizes remotes and rejects escaping package direc
   r.git('remote', 'add', 'origin', 'git@github.com:sample/tools.git');
   for (const url of ['git@github.com:sample/tools.git', repo + '.git']) {
     r.git('remote', 'set-url', 'origin', url);
-    assert.equal(configureDeploy(opts).config.repository, repo);
+    // A developer's global Git insteadOf rules can silently rewrite an SSH fixture.
+    const result = r.run('site/scripts/configure-deploy.mjs', ['--site-dir', r.root, '--dry-run']);
+    assert.equal(result.status, 0, result.stderr);
+    const data: unknown = JSON.parse(result.stdout);
+    assert.ok(data && typeof data === 'object' && 'config' in data);
+    const { config } = data;
+    assert.ok(config && typeof config === 'object' && 'repository' in config);
+    assert.equal(config.repository, repo);
   }
   assert.throws(() => configureDeploy({ ...opts, orgDepDirs: ['../private'] }), /repository-relative/);
   assert.equal(extractRepoSlug('sample/tools'), 'sample/tools');
