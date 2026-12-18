@@ -1,18 +1,18 @@
 {
   "name": "harness-spi-architect",
   "version": "0.7.1",
-  "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
+  "description": "ByteDeskAI · Harness SPI Architect — Map an existing codebase and separate provider-specific code from the application.",
   "author": {
     "name": "ryanhelms",
     "url": "https://github.com/Helms-AI/harness-spi-architect"
   },
-  "repository": "https://github.com/Helms-AI/harness-spi-architect",
+  "repository": "https://github.com/ByteDeskAI/harness-spi-architect",
   "license": "MIT",
   "skills": "./skills/",
   "interface": {
-    "displayName": "Harness SPI Architect",
-    "shortDescription": "Map dependencies and migrate code behind verified contracts",
-    "developerName": "ryanhelms",
+    "displayName": "ByteDeskAI · Harness SPI Architect",
+    "shortDescription": "Map an existing codebase and separate provider-specific code from the application.",
+    "developerName": "ByteDeskAI",
     "defaultPrompt": [
       "Map imports in this workspace and show me the top contract candidates.",
       "Review internal and external execution boundaries before proposing changes.",

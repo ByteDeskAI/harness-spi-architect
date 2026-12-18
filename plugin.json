@@ -1,5 +1,5 @@
 {
   "name": "harness-spi-architect",
   "version": "0.7.1",
-  "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts."
+  "description": "ByteDeskAI · Harness SPI Architect — Map an existing codebase and separate provider-specific code from the application."
 }
